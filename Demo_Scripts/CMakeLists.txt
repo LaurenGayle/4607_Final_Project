@@ -39,7 +39,17 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(Demo_Scripts Demo_Scripts.c )
+add_executable(Demo_Scripts
+        Demo_Scripts.c
+        app_state.c
+        audio.c
+        song_title.c
+        bt_speaker.c
+        lcd.c
+        display.c
+        buttons.c
+        led_matrix.c
+)
 
 pico_set_program_name(Demo_Scripts "Demo_Scripts")
 pico_set_program_version(Demo_Scripts "0.1")

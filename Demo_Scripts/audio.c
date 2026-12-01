@@ -1,0 +1,193 @@
+/*
+ * Audio path: PCM ring buffer, SBC decoding and I2S output.
+ */
+#include <stdio.h>
+#include "pico/stdlib.h"
+#include "pico/audio_i2s.h"
+#include "btstack.h"
+#include "classic/btstack_sbc_bluedroid.h"
+#include "config.h"
+#include "app_state.h"
+#include "audio.h"
+
+/* ====================================================================== */
+/* PCM ring buffer (one frame = L and R int16 packed in 32 bits)          */
+/* ====================================================================== */
+
+static uint32_t ring[RING_FRAMES];
+static uint32_t ring_head;   /* write index */
+static uint32_t ring_tail;   /* read index  */
+static bool     playing;     /* true once prebuffer level reached */
+
+static uint32_t stat_overflow_frames;
+static uint32_t stat_underruns;
+static uint32_t stat_frames_played;
+
+static inline uint32_t ring_level(void) {
+    return (ring_head - ring_tail) & (RING_FRAMES - 1);
+}
+
+static void ring_reset(void) {
+    ring_head = ring_tail = 0;
+    playing = false;
+}
+
+static inline void ring_push(int16_t left, int16_t right) {
+    if (ring_level() == RING_FRAMES - 1) {   /* full: drop newest */
+        stat_overflow_frames++;
+        return;
+    }
+    ring[ring_head] = ((uint32_t)(uint16_t)right << 16) | (uint16_t)left;
+    ring_head = (ring_head + 1) & (RING_FRAMES - 1);
+}
+
+/* ====================================================================== */
+/* I2S output                                                             */
+/* ====================================================================== */
+
+struct audio_buffer_pool *audio_init(void) {
+    static audio_format_t audio_format = {
+        .format = AUDIO_BUFFER_FORMAT_PCM_S16,
+        .sample_freq = SAMPLE_RATE,
+        .channel_count = 2,
+    };
+    static struct audio_buffer_format producer_format = {
+        .format = &audio_format,
+        .sample_stride = 4,                 /* 2 channels x 16 bits */
+    };
+
+    struct audio_buffer_pool *pool =
+        audio_new_producer_pool(&producer_format, NUM_I2S_BUFFERS, SAMPLES_PER_BUFFER);
+
+    struct audio_i2s_config config = {
+        .data_pin = I2S_DATA_PIN,
+        .clock_pin_base = I2S_CLOCK_PIN_BASE,
+        .dma_channel = 0,
+        .pio_sm = 0,
+    };
+
+    if (!audio_i2s_setup(&audio_format, &config)) {
+        panic("Unable to set up I2S audio\n");
+    }
+    if (!audio_i2s_connect(pool)) {
+        panic("Unable to connect audio buffer pool\n");
+    }
+    audio_i2s_set_enabled(true);
+    return pool;
+}
+
+/*
+ * Move decoded PCM from the ring buffer into free I2S buffers, applying the
+ * volume set with the buttons. If no buffer is handed over, the I2S driver
+ * plays silence on its own.
+ *
+ * The source's clock and the Pico's I2S clock never match exactly, so the
+ * ring slowly fills or drains. When it's too full we skip one frame per
+ * buffer; when it's too empty we repeat one frame. That is inaudible and
+ * keeps latency roughly constant.
+ */
+void pump_audio(struct audio_buffer_pool *pool) {
+    if (!playing) {
+        if (ring_level() < PREBUFFER_FRAMES) return;
+        playing = true;
+        printf("[AUDIO] Playback started (buffer %lu frames)\n", (unsigned long)ring_level());
+    }
+
+    const int32_t gain = volume * MAX_GAIN_PERCENT / VOLUME_MAX;   /* percent */
+
+    while (ring_level() >= SAMPLES_PER_BUFFER) {
+        struct audio_buffer *buffer = take_audio_buffer(pool, false);
+        if (!buffer) return;    /* all I2S buffers queued; try again next loop */
+
+        int16_t *samples = (int16_t *)buffer->buffer->bytes;
+        uint32_t level = ring_level();
+        uint32_t frames = buffer->max_sample_count;
+
+        if (level > DRIFT_HIGH_FRAMES) {
+            ring_tail = (ring_tail + 1) & (RING_FRAMES - 1);     /* skip one frame */
+        }
+        bool repeat_one = level < DRIFT_LOW_FRAMES;
+
+        for (uint32_t i = 0; i < frames; i++) {
+            uint32_t frame = ring[ring_tail];
+            if (!(repeat_one && i == 0)) {
+                ring_tail = (ring_tail + 1) & (RING_FRAMES - 1);
+            }
+            int32_t left  = (int16_t)(frame & 0xFFFF);
+            int32_t right = (int16_t)(frame >> 16);
+            samples[2 * i]     = (int16_t)(left  * gain / 100);
+            samples[2 * i + 1] = (int16_t)(right * gain / 100);
+        }
+
+        buffer->sample_count = frames;
+        give_audio_buffer(pool, buffer);
+        stat_frames_played += frames;
+    }
+
+    /* Ran dry while playing: wait to refill before resuming (avoids stutter) */
+    if (ring_level() < SAMPLES_PER_BUFFER) {
+        stat_underruns++;
+        playing = false;
+    }
+}
+
+/* ====================================================================== */
+/* SBC decoding                                                           */
+/* ====================================================================== */
+
+static const btstack_sbc_decoder_t   *sbc_decoder;
+static btstack_sbc_decoder_bluedroid_t sbc_decoder_context;
+
+static void handle_pcm_data(int16_t *data, int num_frames, int num_channels,
+                            int sample_rate, void *context) {
+    (void)sample_rate;
+    (void)context;
+    for (int i = 0; i < num_frames; i++) {
+        if (num_channels == 2) {
+            ring_push(data[2 * i], data[2 * i + 1]);
+        } else {
+            ring_push(data[i], data[i]);    /* mono: same signal on both speakers */
+        }
+    }
+}
+
+void media_init(void) {
+    sbc_decoder = btstack_sbc_decoder_bluedroid_init_instance(&sbc_decoder_context);
+    sbc_decoder->configure(&sbc_decoder_context, SBC_MODE_STANDARD, handle_pcm_data, NULL);
+    ring_reset();
+}
+
+/*
+ * Called by BTstack for every received media packet:
+ *   12-byte RTP header | 1-byte SBC header | one or more SBC frames
+ */
+void handle_media_packet(uint8_t seid, uint8_t *packet, uint16_t size) {
+    (void)seid;
+    const int rtp_header_len = 12;
+    const int sbc_header_len = 1;
+    if (!sbc_decoder || size <= rtp_header_len + sbc_header_len) return;
+
+    int csrc_count = packet[0] & 0x0F;            /* optional extra RTP words */
+    int offset = rtp_header_len + 4 * csrc_count + sbc_header_len;
+    if (offset >= size) return;
+
+    sbc_decoder->decode_signed_16(&sbc_decoder_context, 0, packet + offset, size - offset);
+}
+
+void audio_stream_pause(void) {
+    ring_reset();
+}
+
+void audio_stream_stop(void) {
+    sbc_decoder = NULL;
+    ring_reset();
+}
+
+void audio_print_stats(void) {
+    if (sbc_decoder) {
+        printf("[AUDIO] buffer %5lu/%d frames | played %lu | underruns %lu | dropped %lu\n",
+               (unsigned long)ring_level(), RING_FRAMES,
+               (unsigned long)stat_frames_played, (unsigned long)stat_underruns,
+               (unsigned long)stat_overflow_frames);
+    }
+}

@@ -18,5 +18,28 @@ Currently, we are testing the components of the speaker individually
 ### Demo Script (In Progress)
 - Currently combines all components sans the Web App
     - Both the web app and avrcp for song title display need worked on.
+
+#### Demo_Scripts Code Layout
+Each component has a `.h` file (the functions other files can call) and a `.c` file (the implementation). `Demo_Scripts.c` only sets everything up and runs the main loop.
+
+| File | Purpose |
+|---|---|
+| `Demo_Scripts.c` | `main()`: initializes each component, then loops forever polling Bluetooth, feeding audio, reading buttons and refreshing the LCD |
+| `config.h` | All pin numbers, timings and buffer sizes in one place (header only) |
+| `app_state.h/.c` | State shared between components: mode, volume, Bluetooth connection status, song title |
+| `audio.h/.c` | PCM ring buffer, SBC decoding and I2S output to the MAX98357A amps, including volume scaling |
+| `bt_speaker.h/.c` | Bluetooth A2DP sink (receives audio) and AVRCP controller (reads the song title), plus pairing |
+| `song_title.h/.c` | Converts the UTF-8 song title from AVRCP to plain ASCII the LCD can show |
+| `lcd.h/.c` | Low-level driver for the 16x2 LCD behind the PCF8574 I2C backpack |
+| `display.h/.c` | Decides what each LCD line shows (mode, volume, song title with scrolling) |
+| `buttons.h/.c` | Debounced Vol+, Vol- and Mode buttons |
+| `led_matrix.h/.c` | 16x16 WS2812 LED matrix driven by PIO + DMA |
+| `btstack_config.h` | BTstack (Bluetooth library) settings |
+
+Data flow for audio: `bt_speaker` receives packets -> `audio` decodes SBC into a ring buffer -> `audio` sends the buffer over I2S to the speakers.
+
+New `.c` files must be added to `add_executable` in `Demo_Scripts/CMakeLists.txt`.
+
+
 ### Final Script (TODO)
 - This will be the adapted from the demo script, cleaned and organized for the final product.
