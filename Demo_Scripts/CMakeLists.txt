@@ -39,16 +39,11 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
+# Shared components (.h/.c files live in ../Shared, see Shared/shared.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../Shared/shared.cmake)
+
 add_executable(Demo_Scripts
         Demo_Scripts.c
-        app_state.c
-        audio.c
-        song_title.c
-        bt_speaker.c
-        lcd.c
-        display.c
-        buttons.c
-        led_matrix.c
 )
 
 pico_set_program_name(Demo_Scripts "Demo_Scripts")
@@ -61,14 +56,12 @@ pico_enable_stdio_usb(Demo_Scripts 1)
 # Add the standard library to the build
 target_link_libraries(Demo_Scripts
         pico_stdlib
-        hardware_i2c
-        hardware_pio
-        hardware_dma
-        pico_audio_i2s
-        pico_cyw43_arch_poll
-        pico_btstack_cyw43
-        pico_btstack_classic
-        pico_btstack_sbc_decoder)
+        shared_bt_speaker
+        shared_audio
+        shared_display
+        shared_buttons
+        shared_led_matrix
+        shared_spectrum)
 
 # Bluetooth only - no Wi-Fi / lwIP networking stack
 target_compile_definitions(Demo_Scripts PRIVATE CYW43_LWIP=0)

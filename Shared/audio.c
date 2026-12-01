@@ -9,6 +9,7 @@
 #include "config.h"
 #include "app_state.h"
 #include "audio.h"
+#include "spectrum.h"
 
 /* ====================================================================== */
 /* PCM ring buffer (one frame = L and R int16 packed in 32 bits)          */
@@ -117,6 +118,8 @@ void pump_audio(struct audio_buffer_pool *pool) {
             int32_t right = (int16_t)(frame >> 16);
             samples[2 * i]     = (int16_t)(left  * gain / 100);
             samples[2 * i + 1] = (int16_t)(right * gain / 100);
+            /* LED visualizer sees exactly what goes to the speakers (mono mix) */
+            spectrum_add_sample((int16_t)((samples[2 * i] + samples[2 * i + 1]) / 2));
         }
 
         buffer->sample_count = frames;

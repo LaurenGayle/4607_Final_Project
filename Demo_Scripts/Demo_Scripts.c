@@ -10,7 +10,8 @@
  *       line 1: "Mode N"           (Mode button cycles 1 -> 2 -> 3 -> 1)
  *       line 2: song title          (scrolls if longer than 16 characters)
  *               "Volume: N/10"     for a few seconds after Vol+ / Vol- is pressed
- *   - LED matrix (WS2812): steps through a list of colors.
+ *   - LED matrix (WS2812): modes 1 and 2 show a solid color (next color on
+ *     every Mode press); mode 3 shows the audio spectrum of the music.
  *
  * Wiring:
  *   I2S:     BCLK -> GP26, LRC -> GP27, DIN -> GP28 (shared by both amps)
@@ -36,6 +37,9 @@
  *   display.h/.c      what text goes on the LCD
  *   buttons.h/.c      debounced buttons
  *   led_matrix.h/.c   WS2812 matrix via PIO + DMA
+ *   spectrum.h/.c     FFT of the playing audio -> bars on the LED matrix
+ *
+ * These files live in ../Shared so every project uses the same copy.
  */
 
 #include <stdio.h>
@@ -50,6 +54,7 @@
 #include "display.h"
 #include "buttons.h"
 #include "led_matrix.h"
+#include "spectrum.h"
 
 int main(void) {
     stdio_init_all();
@@ -66,6 +71,7 @@ int main(void) {
 
     lcd_init();
     led_init();
+    spectrum_init();
 
     button_t btn_up, btn_down, btn_mode;
     button_init(&btn_up, BTN_VOL_UP_PIN);
@@ -75,7 +81,7 @@ int main(void) {
     bluetooth_init();
 
     uint led_color = 0;
-    led_fill(&led_colors[led_color]);
+    bool led_fill_pending = true;     /* solid color still has to be sent */
 
     absolute_time_t next_led     = make_timeout_time_ms(LED_COLOR_MS);
     absolute_time_t next_display = get_absolute_time();
@@ -89,8 +95,19 @@ int main(void) {
         if (button_was_pressed(&btn_mode)) {
             mode = (mode % NUM_MODES) + 1;          /* 1 -> 2 -> 3 -> 1 */
             printf("[BTN] Mode %d\n", mode);
-            led_color = (led_color + 1) % NUM_LED_COLORS;
-            led_fill(&led_colors[led_color]);
+            if (mode == MODE_SPECTRUM) {
+                spectrum_reset();
+            } else {
+                led_color = (led_color + 1) % NUM_LED_COLORS;
+                led_fill_pending = true;
+            }
+        }
+
+        if (mode == MODE_SPECTRUM) {
+            spectrum_update();                      /* ~30 fps, about 1 ms each */
+        } else if (led_fill_pending) {
+            /* retried until the DMA is free (a spectrum frame may still be going out) */
+            led_fill_pending = !led_fill(&led_colors[led_color]);
         }
         bool up = button_was_pressed(&btn_up);
         bool down = button_was_pressed(&btn_down);

@@ -1,6 +1,15 @@
 /*
  * BTstack configuration for Bluetooth_Test (Classic Bluetooth A2DP sink only).
  * BTstack requires this file to be on the include path.
+ *
+ * Sources:
+ *  - Raspberry Pi pico-examples, bluetooth/config/btstack_config_common.h
+ *    https://github.com/raspberrypi/pico-examples/blob/master/bluetooth/config/btstack_config_common.h
+ *    (logging, HCI buffer, and NVM link-key settings are taken from here)
+ *  - BTstack porting guide, "Configuration in btstack_config.h"
+ *    https://bluekitchen-gmbh.com/btstack/develop/#how_to/#sec:btstackConfigHowTo
+ *    (meaning of the MAX_NR_* static memory pool limits)
+ *  The MAX_NR_* values were sized for this project (A2DP sink only).
  */
 #ifndef BTSTACK_CONFIG_H
 #define BTSTACK_CONFIG_H

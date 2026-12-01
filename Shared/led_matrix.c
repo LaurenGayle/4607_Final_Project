@@ -29,7 +29,35 @@ static const struct pio_program ws2812_program = {
 static PIO      led_pio;
 static uint     led_sm;
 static int      led_dma = -1;
-static uint32_t led_frame[NUM_LEDS];   /* one word per LED, GRB in the top 24 bits */
+static uint32_t led_frame[NUM_LEDS];   /* DMA reads this: one word per LED, GRB in the top 24 bits */
+static uint32_t led_draw[NUM_LEDS];    /* back buffer that led_set_pixel() writes */
+
+/* Scales a color by BRIGHTNESS and packs it the way the WS2812 expects (GRB, left-aligned) */
+static inline uint32_t pack_grb(uint8_t r, uint8_t g, uint8_t b) {
+    uint32_t rs = (uint32_t)r * BRIGHTNESS / 255;
+    uint32_t gs = (uint32_t)g * BRIGHTNESS / 255;
+    uint32_t bs = (uint32_t)b * BRIGHTNESS / 255;
+    return (gs << 24) | (rs << 16) | (bs << 8);
+}
+
+/* (x, y) with (0, 0) bottom-left -> position along the data line (see config.h) */
+static inline int led_index(int x, int y) {
+#if LED_FLIP_X
+    x = LED_WIDTH - 1 - x;
+#endif
+#if LED_FLIP_Y
+    y = LED_HEIGHT - 1 - y;
+#endif
+#if LED_WIRED_BY_COLUMNS
+    int strip = x, pos = y, len = LED_HEIGHT;
+#else
+    int strip = y, pos = x, len = LED_WIDTH;
+#endif
+#if LED_SERPENTINE
+    if (strip & 1) pos = len - 1 - pos;
+#endif
+    return strip * len + pos;
+}
 
 const color_t led_colors[NUM_LED_COLORS] = {
     { "Red",    255,   0,   0 },
@@ -77,14 +105,28 @@ void led_init(void) {
     dma_channel_configure(led_dma, &dc, &led_pio->txf[led_sm], led_frame, NUM_LEDS, false);
 }
 
-void led_fill(const color_t *color) {
-    if (led_dma < 0 || dma_channel_is_busy(led_dma)) return;
+bool led_fill(const color_t *color) {
+    if (led_dma < 0 || dma_channel_is_busy(led_dma)) return false;
 
-    uint32_t r = color->r * BRIGHTNESS / 255;
-    uint32_t g = color->g * BRIGHTNESS / 255;
-    uint32_t b = color->b * BRIGHTNESS / 255;
-    uint32_t grb = (g << 24) | (r << 16) | (b << 8);   /* WS2812 order, left-aligned */
+    uint32_t grb = pack_grb(color->r, color->g, color->b);
+    for (int i = 0; i < NUM_LEDS; i++) led_draw[i] = grb;
+    return led_show();
+}
 
-    for (int i = 0; i < NUM_LEDS; i++) led_frame[i] = grb;
+void led_clear(void) {
+    for (int i = 0; i < NUM_LEDS; i++) led_draw[i] = 0;
+}
+
+void led_set_pixel(int x, int y, uint8_t r, uint8_t g, uint8_t b) {
+    if (x < 0 || x >= LED_WIDTH || y < 0 || y >= LED_HEIGHT) return;
+    led_draw[led_index(x, y)] = pack_grb(r, g, b);
+}
+
+bool led_show(void) {
+    if (led_dma < 0 || dma_channel_is_busy(led_dma)) return false;
+
+    /* Copy so drawing the next frame can't change LEDs that are still being sent */
+    for (int i = 0; i < NUM_LEDS; i++) led_frame[i] = led_draw[i];
     dma_channel_transfer_from_buffer_now(led_dma, led_frame, NUM_LEDS);
+    return true;
 }

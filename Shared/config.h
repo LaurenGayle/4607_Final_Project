@@ -37,6 +37,28 @@
 #define BRIGHTNESS       16        /* 0-255. Keep low: 256 LEDs at full white draw a lot of current */
 #define LED_COLOR_MS     1000      /* time each color is shown */
 
+/* Matrix geometry: how LED numbers along the data line map to (x, y).
+ * In the drawing functions x = 0 is the left column and y = 0 the bottom row.
+ * Default: LED 0 bottom-left, rows wired left-to-right, then right-to-left
+ * (serpentine). If the spectrum looks mirrored, upside down or zig-zagged,
+ * flip the settings below (the chase in LED_Matrix_Test shows the wiring path). */
+#define LED_WIDTH            16
+#define LED_HEIGHT           16
+#define LED_SERPENTINE       1     /* 1 = every other strip runs backwards */
+#define LED_WIRED_BY_COLUMNS 0     /* 1 = strips run vertically instead of horizontally */
+#define LED_FLIP_X           0     /* 1 = LED 0 is on the right */
+#define LED_FLIP_Y           0     /* 1 = LED 0 is on the top */
+
+// Audio spectrum on the LED matrix
+#define MODE_SPECTRUM        3     /* mode number (Mode button) that shows the spectrum */
+#define SPECTRUM_FRAME_MS    33    /* ~30 frames per second */
+#define SPECTRUM_FREQ_LOW    50.0f     /* left column starts here (Hz) */
+#define SPECTRUM_FREQ_HIGH   16000.0f  /* right column ends here (Hz) */
+#define SPECTRUM_RANGE_DB    42.0f     /* loudness range shown from bottom to top row */
+#define SPECTRUM_TILT_DB_OCT 1.5f      /* dB per octave, + above 1 kHz / - below: music has weak highs */
+#define SPECTRUM_FALL_ROWS   0.6f      /* how fast bars drop (rows per frame) */
+#define SPECTRUM_PEAK_HOLD   15        /* frames a peak dot waits before falling */
+
 // Bluetooth / audio
 #define DEVICE_NAME        "Pico Speaker 00:00:00:00:00:00" /* zeros replaced with BT address */
 #define SAMPLE_RATE        44100
