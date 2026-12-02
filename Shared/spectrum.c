@@ -123,8 +123,10 @@ static void fft(float *re, float *im) {
         }
     }
 
-    /* Butterflies: combine pairs of 2-point FFTs into 4, 8, ... N points */
-    for (uint32_t len = 2; len <= N; len <<= 1) {
+    /* FFT Butterfly Implementation 
+    *  https://www.guitarscience.net/papers/fftalg.pdf - reference logic and code
+    */
+    for (uint32_t len = 2; len <= N; len <<= 1) { 
         uint32_t half = len >> 1;
         uint32_t step = N / len;
         for (uint32_t start = 0; start < N; start += len) {

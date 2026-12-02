@@ -105,8 +105,20 @@ void led_init(void) {
     dma_channel_configure(led_dma, &dc, &led_pio->txf[led_sm], led_frame, NUM_LEDS, false);
 }
 
+/* A frame takes 24 bits x 1.25 us per LED to send, and the LEDs only latch it
+ * after the line has been low for the reset time (>280 us on newer WS2812s).
+ * DMA "not busy" only means the last words reached the PIO FIFO, so wait for
+ * the whole frame plus the reset gap before starting the next one. */
+#define LED_FRAME_US  ((NUM_LEDS * 24 * 5) / 4)
+#define LED_RESET_US  300
+static absolute_time_t led_next_ok;
+
+static bool led_ready(void) {
+    return led_dma >= 0 && !dma_channel_is_busy(led_dma) && time_reached(led_next_ok);
+}
+
 bool led_fill(const color_t *color) {
-    if (led_dma < 0 || dma_channel_is_busy(led_dma)) return false;
+    if (!led_ready()) return false;
 
     uint32_t grb = pack_grb(color->r, color->g, color->b);
     for (int i = 0; i < NUM_LEDS; i++) led_draw[i] = grb;
@@ -123,10 +135,11 @@ void led_set_pixel(int x, int y, uint8_t r, uint8_t g, uint8_t b) {
 }
 
 bool led_show(void) {
-    if (led_dma < 0 || dma_channel_is_busy(led_dma)) return false;
+    if (!led_ready()) return false;
 
     /* Copy so drawing the next frame can't change LEDs that are still being sent */
     for (int i = 0; i < NUM_LEDS; i++) led_frame[i] = led_draw[i];
     dma_channel_transfer_from_buffer_now(led_dma, led_frame, NUM_LEDS);
+    led_next_ok = make_timeout_time_us(LED_FRAME_US + LED_RESET_US);
     return true;
 }
