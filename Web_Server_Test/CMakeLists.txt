@@ -53,10 +53,13 @@ target_include_directories(Web_Server_Test PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
 )
 
-# Add any user requested libraries
-target_link_libraries(Web_Server_Test 
-        pico_cyw43_arch_lwip_poll
-        )
+
+target_link_libraries(Web_Server_Test
+    pico_cyw43_arch_lwip_threadsafe_background
+    pico_lwip_http
+)
+
+
 
 pico_add_extra_outputs(Web_Server_Test)
 
