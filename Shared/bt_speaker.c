@@ -30,6 +30,8 @@ static bd_addr_t source_addr;            /* phone / laptop we are connected to *
 static uint16_t  avrcp_cid;              /* 0 = no AVRCP connection */
 static btstack_timer_source_t avrcp_connect_timer;
 
+bool supports_track_changed, supports_play_status;
+
 static void request_song_title(void) {
     if (avrcp_cid) avrcp_controller_get_now_playing_info(avrcp_cid);
 }
@@ -40,7 +42,11 @@ static void avrcp_connect_timeout(btstack_timer_source_t *ts) {
     if (bt_connected && avrcp_cid == 0) {
         printf("[AVRCP] Source did not connect AVRCP, connecting to it\n");
         uint16_t cid;
-        avrcp_connect(source_addr, &cid);
+        if (avrcp_connect(source_addr, &cid)) {
+            printf("[AVRCP] Connect failed\n");
+        } else {
+            printf("[AVRCP] Connect started, cid 0x%02x\n", cid);
+        }
     }
 }
 
@@ -93,11 +99,13 @@ static void a2dp_sink_packet_handler(uint8_t packet_type, uint16_t channel,
         case A2DP_SUBEVENT_STREAM_SUSPENDED:
             printf("[A2DP] Stream paused\n");
             audio_stream_pause();
+            source_playing = false;  /* corrected by the playback status notification */
             break;
 
         case A2DP_SUBEVENT_STREAM_RELEASED:
             printf("[A2DP] Stream released\n");
             audio_stream_stop();
+            source_playing = true;  /* corrected by the playback status notification */
             break;
 
         case A2DP_SUBEVENT_SIGNALING_CONNECTION_RELEASED:
@@ -132,6 +140,7 @@ static void avrcp_packet_handler(uint8_t packet_type, uint16_t channel,
             }
             avrcp_cid = avrcp_subevent_connection_established_get_avrcp_cid(packet);
             printf("[AVRCP] Connected, cid 0x%02x\n", avrcp_cid);
+            source_playing = true;  /* corrected by the playback status notification */
             /* Ask which notifications the source supports; continues below */
             avrcp_controller_get_supported_events(avrcp_cid);
             break;
@@ -157,10 +166,23 @@ static void avrcp_controller_packet_handler(uint8_t packet_type, uint16_t channe
     if (avrcp_cid == 0) return;
 
     switch (hci_event_avrcp_meta_get_subevent_code(packet)) {
+        case AVRCP_SUBEVENT_GET_CAPABILITY_EVENT_ID:
+          switch (avrcp_subevent_get_capability_event_id_get_event_id(packet)) {
+              case AVRCP_NOTIFICATION_EVENT_TRACK_CHANGED:           supports_track_changed = true;   break;
+              case AVRCP_NOTIFICATION_EVENT_PLAYBACK_STATUS_CHANGED: supports_play_status   = true;   break;
+              default: break;
+          }
+          break;
+
         case AVRCP_SUBEVENT_GET_CAPABILITY_EVENT_ID_DONE:
-            /* The source answers with the current track right away (interim
-             * response) and again every time the track changes. */
-            avrcp_controller_enable_notification(avrcp_cid, AVRCP_NOTIFICATION_EVENT_TRACK_CHANGED);
+            if (supports_track_changed) avrcp_controller_enable_notification(avrcp_cid, AVRCP_NOTIFICATION_EVENT_TRACK_CHANGED);
+            if (supports_play_status)   avrcp_controller_enable_notification(avrcp_cid, AVRCP_NOTIFICATION_EVENT_PLAYBACK_STATUS_CHANGED);
+            break;
+
+        case AVRCP_SUBEVENT_NOTIFICATION_PLAYBACK_STATUS_CHANGED:
+            source_playing = avrcp_subevent_notification_playback_status_changed_get_play_status(packet)
+                             == AVRCP_PLAYBACK_STATUS_PLAYING;
+            printf("[AVRCP] Source is %s\n", source_playing ? "playing" : "paused");
             break;
 
         case AVRCP_SUBEVENT_NOTIFICATION_TRACK_CHANGED:
@@ -268,4 +290,38 @@ void bluetooth_init(void) {
     hci_add_event_handler(&hci_event_callback_registration);
 
     hci_power_control(HCI_POWER_ON);
+}
+
+void bluetooth_toggle_play_pause(void) {
+    if (avrcp_cid == 0) {
+        printf("[AVRCP] Play/pause ignored: not connected\n");
+        return;
+    }
+    if (source_playing) {
+        avrcp_controller_pause(avrcp_cid);
+        printf("[AVRCP] Sent pause\n");
+    } else {
+        avrcp_controller_play(avrcp_cid);
+        printf("[AVRCP] Sent play\n");
+    }
+    /* Flip right away; the status notification corrects it if the source disagrees */
+    source_playing = !source_playing;
+}
+
+void bluetooth_next_track(void) {
+    if (avrcp_cid == 0) {
+        printf("[AVRCP] Next track ignored: not connected\n");
+        return;
+    }
+    avrcp_controller_forward(avrcp_cid);
+    printf("[AVRCP] Sent next track\n");
+}
+
+void bluetooth_previous_track(void) {
+    if (avrcp_cid == 0) {
+        printf("[AVRCP] Previous track ignored: not connected\n");
+        return;
+    }
+    avrcp_controller_backward(avrcp_cid);
+    printf("[AVRCP] Sent previous track\n");
 }

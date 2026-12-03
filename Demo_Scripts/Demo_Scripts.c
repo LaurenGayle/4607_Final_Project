@@ -7,11 +7,12 @@
  *     over I2S to the two MAX98357A amps / DACs (L -> Spk L, R -> Spk R).
  *     AVRCP is used to read the title of the song that is playing.
  *   - LCD (16x2, I2C):
- *       line 1: "Mode N"           (Mode button cycles 1 -> 2 -> 3 -> 1)
+ *       line 1: "Mode N"           (Mode button cycles 1 -> 2 -> 3 -> 1;
+ *                                   holding Mode pauses / resumes the music)
  *       line 2: song title          (scrolls if longer than 16 characters)
  *               "Volume: N/10"     for a few seconds after Vol+ / Vol- is pressed
- *   - LED matrix (WS2812): modes 1 and 2 show a solid color (next color on
- *     every Mode press); mode 3 shows the audio spectrum of the music.
+ *                                   (holding Vol+ / Vol- skips to the next / previous song)
+ *   - LED matrix (WS2812): mode 1 = pixel art, mode 2 = rainbow, mode 3 = spectrum analyzer (FFT of the audio)
  *
  * Wiring:
  *   I2S:     BCLK -> GP26, LRC -> GP27, DIN -> GP28 (shared by both amps)
@@ -80,37 +81,57 @@ int main(void) {
 
     bluetooth_init();
 
-    uint led_color = 0;
-    bool led_fill_pending = true;     /* solid color still has to be sent */
+    bool led_mode_pending = true;     /* show mode 1 at startup too */
+    absolute_time_t next_led_refresh = get_absolute_time();
 
-    absolute_time_t next_led     = make_timeout_time_ms(LED_COLOR_MS);
     absolute_time_t next_display = get_absolute_time();
     absolute_time_t next_stats   = make_timeout_time_ms(5000);
+    absolute_time_t worst_case = get_absolute_time();
 
-    while (true) { // Put delays empircally
+    while (true) { 
         cyw43_arch_poll();          /* runs BTstack: receive + decode */
         pump_audio(pool);           /* feed decoded audio to the speakers */
 
         /* Buttons and LED Matrix */
-        if (button_was_pressed(&btn_mode)) {
+        /* Mode: short press (on release) = next mode, long press = play / pause */
+        button_event_t mode_evt = button_poll(&btn_mode);
+        if (mode_evt == BUTTON_SHORT) {
             mode = (mode % NUM_MODES) + 1;          /* 1 -> 2 -> 3 -> 1 */
             printf("[BTN] Mode %d\n", mode);
-            if (mode == MODE_SPECTRUM) {
-                spectrum_reset();
-            } else {
-                led_color = (led_color + 1) % NUM_LED_COLORS;
-                led_fill_pending = true;
+            led_mode_pending = true;
+        } else if (mode_evt == BUTTON_LONG) {
+            printf("[BTN] Mode long press: play/pause\n");
+            bluetooth_toggle_play_pause();
+        }
+
+        /* Draw the mode's frame: retried every loop until the DMA accepts it,
+         * and resent regularly in the static modes so a lost frame fixes itself */
+        bool led_refresh = mode != MODE_SPECTRUM && time_reached(next_led_refresh);
+        if (led_mode_pending || led_refresh) {
+            if (set_led_mode((led_mode)(mode - 1))) {               /* pixel_art, rainbow, fourier */
+                led_mode_pending = false;
+                next_led_refresh = make_timeout_time_ms(LED_REFRESH_MS);
             }
         }
 
         if (mode == MODE_SPECTRUM) {
-            spectrum_update();                      /* ~30 fps, about 1 ms each */
-        } else if (led_fill_pending) {
-            /* retried until the DMA is free (a spectrum frame may still be going out) */
-            led_fill_pending = !led_fill(&led_colors[led_color]);
+            spectrum_update();   
         }
-        bool up = button_was_pressed(&btn_up);
-        bool down = button_was_pressed(&btn_down);
+
+        /* Vol+ / Vol-: short press (on release) = volume,
+         * long press = next / previous song */
+        button_event_t up_evt = button_poll(&btn_up);
+        button_event_t down_evt = button_poll(&btn_down);
+        if (up_evt == BUTTON_LONG) {
+            printf("[BTN] Vol+ long press: next song\n");
+            bluetooth_next_track();
+        }
+        if (down_evt == BUTTON_LONG) {
+            printf("[BTN] Vol- long press: previous song\n");
+            bluetooth_previous_track();
+        }
+        bool up = up_evt == BUTTON_SHORT;
+        bool down = down_evt == BUTTON_SHORT;
         if (up || down) {
             if (up && volume < VOLUME_MAX) volume++;
             if (down && volume > VOLUME_MIN) volume--;
@@ -129,6 +150,10 @@ int main(void) {
         if (time_reached(next_stats)) {
             next_stats = make_timeout_time_ms(5000);
             audio_print_stats();
+            led_print_stats();
+            printf("[STATS] loop worst case %lld us\n", absolute_time_diff_us(get_absolute_time(), worst_case));
+            worst_case = get_absolute_time();
+            //I2S buffer holds 4, 256 samples each = 4 * 256 * 4 bytes = 4 KB, so the loop must run faster than 4 KB / (44100 samples/sec * 4 bytes/sample) = 23 ms
         }
     }
 }

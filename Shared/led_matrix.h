@@ -26,8 +26,19 @@ bool led_fill(const color_t *color);
 void led_clear(void);
 void led_set_pixel(int x, int y, uint8_t r, uint8_t g, uint8_t b);
 
+/* Modes: set LEDs to specific modes. */
+typedef enum led_mode {pixel_art, rainbow, fourier, NUM_LED_MODES} led_mode;
+
 /* Sends the back buffer to the matrix. Returns false (and sends nothing) if the
  * previous frame is still going out; the drawing is kept for the next call. */
 bool led_show(void);
+
+/* Prints frame counters over serial (to tell lost frames from frames never sent). */
+void led_print_stats(void);
+bool set_led_mode(led_mode mode);
+bool led_mode_pixel_art(void);  
+bool led_mode_rainbow(void);
+void led_mode_fourier(char *samples, int num_samples);
+
 
 #endif /* DEMO_LED_MATRIX_H */

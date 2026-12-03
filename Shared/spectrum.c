@@ -20,7 +20,6 @@
 
 #define N           SPECTRUM_FFT_SIZE
 #define NUM_BANDS   LED_WIDTH          /* one band per column */
-#define PI_F        3.14159265f
 
 #define MIN_CEILING_DB  -50.0f   /* auto-scale never zooms in further than this (keeps hiss dark) */
 #define CEILING_FALL_DB  0.07f   /* auto-scale relaxes ~2 dB per second after a loud part */
@@ -71,6 +70,7 @@ void spectrum_init(void) {
     for (int b = 0; b <= NUM_BANDS; b++) {
         float edge_hz = SPECTRUM_FREQ_LOW *
                         powf(SPECTRUM_FREQ_HIGH / SPECTRUM_FREQ_LOW, (float)b / NUM_BANDS);
+        if (edge_hz < bin_hz) edge_hz = bin_hz;   /* skip DC (bin 0) */
         int bin = (int)lroundf(edge_hz / bin_hz);
         if (bin < 1) bin = 1;                                   /* skip DC (bin 0) */
         if (b > 0 && bin <= band_start[b - 1]) bin = band_start[b - 1] + 1;

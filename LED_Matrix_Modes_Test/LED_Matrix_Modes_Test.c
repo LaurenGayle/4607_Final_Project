@@ -20,71 +20,12 @@
 #include "buttons.h"
 #include "spectrum.h"
 
-#define PI_F         3.14159265f
 #define SWEEP_SEC    6       /* time for one low -> high sweep */
 #define KICKS_PER_SEC 2
 
-enum led_mode {
-    pixel_art,
-    rainbow,
-    fourier,
-    NUM_LED_MODES
-};
-
-/* Creeper face, drawn as an 8x8 sprite scaled 2x to fill the 16x16 matrix.
- * Rows are listed top to bottom as you look at the matrix.
- *   'G' = light green, 'g' = dark green (skin texture), 'B' = black (eyes/mouth) */
-static const char creeper_face[8][9] = {
-    "GgGGgGGg",
-    "gGGgGGgG",
-    "GBBGgBBG",
-    "gBBgGBBg",
-    "GgGBBGgG",
-    "gGBBBBGg",
-    "GgBBBBgG",
-    "gGBGgBGg",
-};
-
-
-void led_mode_pixel_art(void) {
-    led_clear();
-    for (int row = 0; row < 8; row++) {
-        for (int col = 0; col < 8; col++) {
-            uint8_t r, g, b;
-            switch (creeper_face[row][col]) {
-                case 'G': r = 60; g = 220; b = 60; break;  /* light green */
-                case 'g': r = 0;  g = 110; b = 0;  break;  /* dark green  */
-                default:  r = 0;  g = 0;   b = 0;  break;  /* black       */
-            }
-            /* Each sprite cell covers a 2x2 block. Row 0 is the top of the
-             * matrix, and y = 0 is the bottom, so flip the row index. */
-            int x0 = col * 2;
-            int y0 = 15 - row * 2;
-            led_set_pixel(x0,     y0,     r, g, b);
-            led_set_pixel(x0 + 1, y0,     r, g, b);
-            led_set_pixel(x0,     y0 - 1, r, g, b);
-            led_set_pixel(x0 + 1, y0 - 1, r, g, b);
-        }
-    }
-    led_show();
-}
-
-void led_mode_rainbow(void) {
-    led_clear();
-    for(int x = 0; x < LED_WIDTH; x++) {
-        for(int y = 0; y < LED_HEIGHT; y++) {
-            uint8_t r = (x * 255) / (LED_WIDTH - 1);
-            uint8_t g = (y * 255) / (LED_HEIGHT - 1);
-            uint8_t b = 255 - ((x + y) * 255) / (LED_WIDTH + LED_HEIGHT - 2);
-            led_set_pixel(x, y, r, g, b);
-        }
-    }
-    led_show();
-}
-
 /* Generates the test signal in real time (SAMPLE_RATE samples per second)
  * and feeds it to the spectrum, which draws ~30 frames per second. */
-void led_mode_fourier(void) {
+void led_mode_fourier_test(void) {
     static uint64_t start_us;
     static uint64_t samples_done;
     static float sweep_phase, bass_phase;
@@ -146,7 +87,7 @@ int main()
         switch (current_mode) {
             case pixel_art: led_mode_pixel_art(); break;
             case rainbow:   led_mode_rainbow();   break;
-            case fourier:   led_mode_fourier();   break;
+            case fourier:   led_mode_fourier_test();   break;
             default: break;
         }
     }

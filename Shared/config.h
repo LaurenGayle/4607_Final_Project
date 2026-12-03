@@ -17,6 +17,7 @@
 #define BTN_VOL_DOWN_PIN 15
 #define BTN_MODE_PIN     14
 #define DEBOUNCE_US      20000     /* 20 ms */
+#define LONG_PRESS_MS    800       /* hold button this long to play / pause / fast forward / rewind */
 
 #define NUM_MODES        3
 #define VOLUME_MIN       0
@@ -35,7 +36,7 @@
 #define LED_PIN          16        /* GPIO driving the matrix DIN */
 #define NUM_LEDS         256       /* 16x16 matrix */
 #define BRIGHTNESS       16        /* 0-255. Keep low: 256 LEDs at full white draw a lot of current */
-#define LED_COLOR_MS     1000      /* time each color is shown */
+#define LED_REFRESH_MS   100       /* static modes are resent this often, so a lost frame fixes itself */
 
 /* Matrix geometry: how LED numbers along the data line map to (x, y).
  * In the drawing functions x = 0 is the left column and y = 0 the bottom row.
@@ -58,6 +59,7 @@
 #define SPECTRUM_TILT_DB_OCT 1.5f      /* dB per octave, + above 1 kHz / - below: music has weak highs */
 #define SPECTRUM_FALL_ROWS   0.6f      /* how fast bars drop (rows per frame) */
 #define SPECTRUM_PEAK_HOLD   15        /* frames a peak dot waits before falling */
+#define PI_F 3.14159265358979323846f
 
 // Bluetooth / audio
 #define DEVICE_NAME        "Pico Speaker 00:00:00:00:00:00" /* zeros replaced with BT address */
