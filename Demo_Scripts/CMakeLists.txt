@@ -61,7 +61,8 @@ target_link_libraries(Demo_Scripts
         shared_display
         shared_buttons
         shared_led_matrix
-        shared_spectrum)
+        shared_spectrum
+        shared_webserver)
 
 # Bluetooth only - no Wi-Fi / lwIP networking stack
 target_compile_definitions(Demo_Scripts PRIVATE CYW43_LWIP=0)

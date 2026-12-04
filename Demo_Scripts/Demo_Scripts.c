@@ -56,6 +56,7 @@
 #include "buttons.h"
 #include "led_matrix.h"
 #include "spectrum.h"
+#include "webserver.h"
 
 int main(void) {
     stdio_init_all();
@@ -87,6 +88,29 @@ int main(void) {
     absolute_time_t next_display = get_absolute_time();
     absolute_time_t next_stats   = make_timeout_time_ms(5000);
     absolute_time_t worst_case = get_absolute_time();
+
+    // connecting to wifi
+
+    if (cyw43_arch_init()) { printf("init failed\n"); return 1; }
+    cyw43_arch_enable_sta_mode();
+    if (cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, NULL,
+                                        CYW43_AUTH_OPEN, 30000)) {
+        printf("Failed to connect\n");
+        return 1;
+    }
+    else{
+        printf("connection successful");
+        printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
+    }
+
+    cyw43_arch_lwip_begin();
+    struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
+    tcp_bind(pcb, IP_ANY_TYPE, 80);
+    pcb = tcp_listen_with_backlog(pcb, 4);
+    tcp_accept(pcb, accept_cb);
+    cyw43_arch_lwip_end();
+
+
 
     while (true) { 
         cyw43_arch_poll();          /* runs BTstack: receive + decode */
@@ -155,5 +179,9 @@ int main(void) {
             worst_case = get_absolute_time();
             //I2S buffer holds 4, 256 samples each = 4 * 256 * 4 bytes = 4 KB, so the loop must run faster than 4 KB / (44100 samples/sec * 4 bytes/sample) = 23 ms
         }
+
+        
+        }
+
     }
 }
