@@ -64,8 +64,8 @@ target_link_libraries(Demo_Scripts
         shared_spectrum
         shared_webserver)
 
-# Bluetooth only - no Wi-Fi / lwIP networking stack
-target_compile_definitions(Demo_Scripts PRIVATE CYW43_LWIP=0)
+# Enable lwIP for the Wi-Fi web server while retaining the Bluetooth stack.
+target_compile_definitions(Demo_Scripts PRIVATE CYW43_LWIP=1)
 
 # Add the standard include files to the build
 target_include_directories(Demo_Scripts PRIVATE

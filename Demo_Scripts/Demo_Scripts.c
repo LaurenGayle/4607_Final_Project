@@ -89,9 +89,7 @@ int main(void) {
     absolute_time_t next_stats   = make_timeout_time_ms(5000);
     absolute_time_t worst_case = get_absolute_time();
 
-    // connecting to wifi
-
-    if (cyw43_arch_init()) { printf("init failed\n"); return 1; }
+    // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
     if (cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, NULL,
                                         CYW43_AUTH_OPEN, 30000)) {
@@ -181,7 +179,7 @@ int main(void) {
         }
 
         
-        }
+        
 
     }
 }
