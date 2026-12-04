@@ -23,6 +23,7 @@ static bool     playing;     /* true once prebuffer level reached */
 static uint32_t stat_overflow_frames;
 static uint32_t stat_underruns;
 static uint32_t stat_frames_played;
+static uint32_t stat_i2s_starved;    /* times every I2S buffer was empty (silence played) */
 
 static inline uint32_t ring_level(void) {
     return (ring_head - ring_tail) & (RING_FRAMES - 1);
@@ -95,10 +96,16 @@ void pump_audio(struct audio_buffer_pool *pool) {
     }
 
     const int32_t gain = volume * MAX_GAIN_PERCENT / VOLUME_MAX;   /* percent */
+    uint32_t buffers_taken = 0;
+    bool i2s_full = false;
 
     while (ring_level() >= SAMPLES_PER_BUFFER) {
         struct audio_buffer *buffer = take_audio_buffer(pool, false);
-        if (!buffer) return;    /* all I2S buffers queued; try again next loop */
+        if (!buffer) {          /* all I2S buffers queued; try again next loop */
+            i2s_full = true;
+            break;
+        }
+        buffers_taken++;
 
         int16_t *samples = (int16_t *)buffer->buffer->bytes;
         uint32_t level = ring_level();
@@ -126,6 +133,18 @@ void pump_audio(struct audio_buffer_pool *pool) {
         give_audio_buffer(pool, buffer);
         stat_frames_played += frames;
     }
+
+    /* While a buffer is playing, at most NUM_I2S_BUFFERS - 1 can be free.
+     * Taking all of them means the queue was empty and I2S played silence.
+     * Printed only now, after the buffers have been refilled, so the printf
+     * doesn't cause another gap. */
+    if (buffers_taken >= NUM_I2S_BUFFERS) {
+        stat_i2s_starved++;
+#if DEBUG
+        printf("[AUDIO] I2S buffers ran empty (%lu times)\n", (unsigned long)stat_i2s_starved);
+#endif
+    }
+    if (i2s_full) return;
 
     /* Ran dry while playing: wait to refill before resuming (avoids stutter) */
     if (ring_level() < SAMPLES_PER_BUFFER) {
@@ -188,9 +207,9 @@ void audio_stream_stop(void) {
 
 void audio_print_stats(void) {
     if (sbc_decoder) {
-        printf("[AUDIO] buffer %5lu/%d frames | played %lu | underruns %lu | dropped %lu\n",
+        printf("[AUDIO] buffer %5lu/%d frames | played %lu | underruns %lu | dropped %lu | I2S starved %lu\n",
                (unsigned long)ring_level(), RING_FRAMES,
                (unsigned long)stat_frames_played, (unsigned long)stat_underruns,
-               (unsigned long)stat_overflow_frames);
+               (unsigned long)stat_overflow_frames, (unsigned long)stat_i2s_starved);
     }
 }

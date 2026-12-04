@@ -5,6 +5,8 @@
 #define DEMO_CONFIG_H
 
 #include <stdbool.h>
+// Enable serial statistics and loop timing diagnostics
+#define DEBUG 1
 
 // LCD screen
 #define LCD_I2C          i2c0
@@ -67,7 +69,7 @@
 #define DEVICE_NAME        "Pico Speaker 00:00:00:00:00:00" /* zeros replaced with BT address */
 #define SAMPLE_RATE        44100
 #define SAMPLES_PER_BUFFER 256          /* stereo frames per I2S buffer */
-#define NUM_I2S_BUFFERS    4
+#define NUM_I2S_BUFFERS    8
 #define AVRCP_CONNECT_DELAY_MS 2000     /* connect AVRCP ourselves if the source hasn't */
 
 #define I2S_DATA_PIN       28           /* DIN */

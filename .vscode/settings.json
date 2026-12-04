@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "C:/Users/laure/OneDrive - Washington University in St. Louis/Academics/03 Fall 2026/CSE 4607/FinalProject/4607_Final_Project/Web_Server_Test"
+    "cmake.sourceDirectory": "C:/Users/laure/Documents/4607_Final_Project/Web_Server_Test",
+    "cmake.ignoreCMakeListsMissing": true
 }

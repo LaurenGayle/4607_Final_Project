@@ -87,8 +87,11 @@ int main(void) {
     absolute_time_t next_led_refresh = get_absolute_time();
 
     absolute_time_t next_display = get_absolute_time();
+#if DEBUG
     absolute_time_t next_stats   = make_timeout_time_ms(5000);
-    absolute_time_t worst_case = get_absolute_time();
+    uint32_t loop_start, current_run, average_case = 0;
+    uint32_t worst_case = 0, iteration = 0, wc_iteration = 0, average_iteration = 0;
+#endif
 
     // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
@@ -100,6 +103,9 @@ int main(void) {
     bool web_server_started = false;
 
     while (true) { 
+#if DEBUG
+        loop_start = time_us_32();
+#endif
         cyw43_arch_poll();          /* runs BTstack: receive + decode */
         pump_audio(pool);           /* feed decoded audio to the speakers */
 
@@ -176,18 +182,32 @@ int main(void) {
             update_display();
         }
 
+#if DEBUG
         /* Serial stats */
         if (time_reached(next_stats)) {
             next_stats = make_timeout_time_ms(5000);
             audio_print_stats();
             led_print_stats();
-            printf("[STATS] loop worst case %lld us\n", absolute_time_diff_us(get_absolute_time(), worst_case));
-            worst_case = get_absolute_time();
+            printf("[STATS] loop worst case %u ms (iteration %u)\n", worst_case / 1000, wc_iteration);
+            printf("[STATS] loop average case %u ms (iteration %u)\n", average_case / 1000, average_iteration);
+            //printf("[STATS] loop current case %u ms (iteration %u)\n", current_run / 1000, iteration);
             //I2S buffer holds 4, 256 samples each = 4 * 256 * 4 bytes = 4 KB, so the loop must run faster than 4 KB / (44100 samples/sec * 4 bytes/sample) = 23 ms
         }
 
-        
-        
+        /* Measure the time it takes to run the loop */
+        current_run = time_us_32() - loop_start;
+        if (current_run > worst_case) {
+            worst_case = current_run;
+            wc_iteration = iteration;
+        }
 
+        if(current_run > 23000) {
+            printf("[STATS] loop current case %u ms (iteration %u) exceeds 23 ms\n", current_run / 1000, iteration);
+        }
+
+        average_case = (uint32_t)(((uint64_t)average_case * average_iteration + current_run) / (average_iteration + 1));
+        average_iteration++;
+        iteration++;
+#endif
     }
 }

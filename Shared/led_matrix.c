@@ -115,40 +115,6 @@ bool led_mode_rainbow(void) {
     return led_show();
 }
 
-//TODO: change to take in samples rather than generating them here
-void led_mode_fourier(char *samples, int num_samples) {
-    static uint64_t start_us;
-    static uint64_t samples_done;
-    static float sweep_phase, bass_phase;
-
-    uint64_t now = time_us_64();
-    if (start_us == 0) start_us = now;
-    uint64_t target = (now - start_us) * SAMPLE_RATE / 1000000;
-
-    if (target - samples_done > SPECTRUM_FFT_SIZE) {
-        samples_done = target - SPECTRUM_FFT_SIZE;   /* only the newest samples matter */
-    }
-
-    for (; samples_done < target; samples_done++) {
-        /* Sweep: frequency rises evenly on a log scale across the display range */
-        float sweep_pos = (float)(samples_done % (SWEEP_SEC * SAMPLE_RATE)) / (SWEEP_SEC * SAMPLE_RATE);
-        float sweep_hz = SPECTRUM_FREQ_LOW * powf(SPECTRUM_FREQ_HIGH / SPECTRUM_FREQ_LOW, sweep_pos);
-        sweep_phase += 2.0f * PI_F * sweep_hz / SAMPLE_RATE;
-        if (sweep_phase > 2.0f * PI_F) sweep_phase -= 2.0f * PI_F;
-
-        /* Kick: 60 Hz tone that starts loud and dies away */
-        float kick_t = (float)(samples_done % (SAMPLE_RATE / KICKS_PER_SEC)) / SAMPLE_RATE;
-        float kick_env = expf(-kick_t * 10.0f);
-        bass_phase += 2.0f * PI_F * 60.0f / SAMPLE_RATE;
-        if (bass_phase > 2.0f * PI_F) bass_phase -= 2.0f * PI_F;
-
-        float s = 0.3f * sinf(sweep_phase) + 0.5f * kick_env * sinf(bass_phase);
-        spectrum_add_sample((int16_t)(s * 32767.0f));
-    }
-
-    spectrum_update();
-}
-
 /* Shows the first frame of a mode. Returns false if the previous frame is still
  * being sent: call it again (e.g. next loop) until it returns true.
  * Does NOT call led_init(): that must only run once at startup. */

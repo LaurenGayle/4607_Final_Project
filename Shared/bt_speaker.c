@@ -30,7 +30,8 @@ static bd_addr_t source_addr;            /* phone / laptop we are connected to *
 static uint16_t  avrcp_cid;              /* 0 = no AVRCP connection */
 static btstack_timer_source_t avrcp_connect_timer;
 
-bool supports_track_changed, supports_play_status;
+/* Which notifications the connected source supports; reset on each AVRCP connection */
+static bool supports_track_changed, supports_play_status;
 
 static void request_song_title(void) {
     if (avrcp_cid) avrcp_controller_get_now_playing_info(avrcp_cid);
@@ -81,6 +82,7 @@ static void a2dp_sink_packet_handler(uint8_t packet_type, uint16_t channel,
             }
             a2dp_subevent_stream_established_get_bd_addr(packet, source_addr);
             printf("[A2DP] Connected to %s\n", bd_addr_to_str(source_addr));
+            gap_discoverable_control(0);  /* stop advertising, we are connected */
             bt_connected = true;
             cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
 
@@ -105,11 +107,12 @@ static void a2dp_sink_packet_handler(uint8_t packet_type, uint16_t channel,
         case A2DP_SUBEVENT_STREAM_RELEASED:
             printf("[A2DP] Stream released\n");
             audio_stream_stop();
-            source_playing = true;  /* corrected by the playback status notification */
+            source_playing = false;  /* corrected by the playback status notification */
             break;
 
         case A2DP_SUBEVENT_SIGNALING_CONNECTION_RELEASED:
             printf("[A2DP] Disconnected - waiting for a device\n");
+            gap_discoverable_control(1);  /* start advertising again */
             audio_stream_stop();
             bt_connected = false;
             clear_song_title();
@@ -141,6 +144,9 @@ static void avrcp_packet_handler(uint8_t packet_type, uint16_t channel,
             avrcp_cid = avrcp_subevent_connection_established_get_avrcp_cid(packet);
             printf("[AVRCP] Connected, cid 0x%02x\n", avrcp_cid);
             source_playing = true;  /* corrected by the playback status notification */
+            /* Forget the previous source's capabilities before asking this one */
+            supports_track_changed = false;
+            supports_play_status   = false;
             /* Ask which notifications the source supports; continues below */
             avrcp_controller_get_supported_events(avrcp_cid);
             break;
