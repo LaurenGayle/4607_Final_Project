@@ -56,6 +56,7 @@
 #include "buttons.h"
 #include "led_matrix.h"
 #include "spectrum.h"
+#include "webserver.h"
 
 int main(void) {
     stdio_init_all();
@@ -71,6 +72,7 @@ int main(void) {
     }
 
     lcd_init();
+    update_display();
     led_init();
     spectrum_init();
 
@@ -81,7 +83,7 @@ int main(void) {
 
     bluetooth_init();
 
-    bool led_mode_pending = true;     /* show mode 1 at startup too */
+    // bool led_mode_pending = true;     /* show mode 1 at startup too */
     absolute_time_t next_led_refresh = get_absolute_time();
 
     absolute_time_t next_display = get_absolute_time();
@@ -91,12 +93,40 @@ int main(void) {
     uint32_t worst_case = 0, iteration = 0, wc_iteration = 0, average_iteration = 0;
 #endif
 
+    // Connecting to Wi-Fi (CYW43 was initialized above).
+    cyw43_arch_enable_sta_mode();
+    bool wifi_failed_reported = cyw43_arch_wifi_connect_async(
+        WIFI_SSID, NULL, CYW43_AUTH_OPEN) != 0;
+    if (wifi_failed_reported) {
+        printf("Failed to start Wi-Fi connection; continuing without the web server\n");
+    }
+    bool web_server_started = false;
+
     while (true) { 
 #if DEBUG
         loop_start = time_us_32();
 #endif
         cyw43_arch_poll();          /* runs BTstack: receive + decode */
         pump_audio(pool);           /* feed decoded audio to the speakers */
+
+        if (!web_server_started && !wifi_failed_reported) {
+            int wifi_status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+            if (wifi_status == CYW43_LINK_UP) {
+                printf("connection successful\n");
+                printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
+                cyw43_arch_lwip_begin();
+                struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
+                tcp_bind(pcb, IP_ANY_TYPE, 80);
+                pcb = tcp_listen_with_backlog(pcb, 4);
+                tcp_accept(pcb, accept_cb);
+                cyw43_arch_lwip_end();
+                web_server_started = true;
+            } else if (wifi_status == CYW43_LINK_FAIL ||
+                       wifi_status == CYW43_LINK_BADAUTH) {
+                printf("Wi-Fi connection failed; continuing without the web server\n");
+                wifi_failed_reported = true;
+            }
+        }
 
         /* Buttons and LED Matrix */
         /* Mode: short press (on release) = next mode, long press = play / pause */
