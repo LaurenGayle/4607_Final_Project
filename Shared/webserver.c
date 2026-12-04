@@ -30,6 +30,10 @@ static err_t recv_cb(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
     }
     if (strncmp(req, "GET /led/on", 11) == 0)  led_on = true;
     if (strncmp(req, "GET /led/off", 12) == 0) led_on = false;
+    if (strncmp(req, "GET /mode", 9) == 0) {
+        mode = (mode % NUM_MODES) + 1;
+        led_mode_pending = true;
+    }
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, led_on);
 
     char body[64];
@@ -40,7 +44,7 @@ static err_t recv_cb(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
     return ERR_OK;
 }
 
-static err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err) {
+err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err) {
     if (err != ERR_OK || !newpcb) return ERR_VAL;
     tcp_recv(newpcb, recv_cb);
     return ERR_OK;

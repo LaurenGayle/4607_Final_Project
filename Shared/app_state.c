@@ -6,6 +6,7 @@
 int  mode   = 1;
 int  volume = VOLUME_START;
 bool source_playing = true;
+bool led_mode_pending = true;
 
 bool bt_connected;
 char song_title[TITLE_MAX + 1];
