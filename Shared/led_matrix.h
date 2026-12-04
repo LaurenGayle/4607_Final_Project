@@ -38,7 +38,5 @@ void led_print_stats(void);
 bool set_led_mode(led_mode mode);
 bool led_mode_pixel_art(void);  
 bool led_mode_rainbow(void);
-void led_mode_fourier(char *samples, int num_samples);
-
 
 #endif /* DEMO_LED_MATRIX_H */

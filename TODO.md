@@ -29,7 +29,7 @@ so it was reviewed by reading only.
       }
       ```
 
-- [ ] **The AVRCP support flags are never reset.** In [bt_speaker.c:33](Shared/bt_speaker.c#L33),
+- [x] **The AVRCP support flags are never reset.** In [bt_speaker.c:33](Shared/bt_speaker.c#L33),
       `supports_track_changed` and `supports_play_status` are never set back to `false`. If a device that
       supported an event disconnects and one that doesn't connects, the code still tries to enable it.
       Reset both to `false` in `AVRCP_SUBEVENT_CONNECTION_ESTABLISHED`, before
@@ -40,7 +40,7 @@ so it was reviewed by reading only.
 
 ## 🟠 High priority
 
-- [ ] **The loop-timing stat doesn't measure loop time.** In [Demo_Scripts.c:154](Demo_Scripts/Demo_Scripts.c#L154),
+- [x] **The loop-timing stat doesn't measure loop time.** In [Demo_Scripts.c:154](Demo_Scripts/Demo_Scripts.c#L154),
       `absolute_time_diff_us(get_absolute_time(), worst_case)` gives *(time of last reset − now)*,
       so it always prints about **−5,000,000 µs**, and nothing updates `worst_case` inside the loop.
       Time each pass and keep the maximum:
@@ -61,7 +61,7 @@ so it was reviewed by reading only.
       work joins that list too. Play music for about 10 minutes while pressing buttons, and watch the max
       loop time and the underrun count.
 
-- [ ] **Move the fake-signal generator out of the LED driver.** [led_matrix.c:119](Shared/led_matrix.c#L119)
+- [x] **Move the fake-signal generator out of the LED driver.** [led_matrix.c:119](Shared/led_matrix.c#L119)
       still has `led_mode_fourier(char *samples, int num_samples)`. It ignores both parameters
       (compiler warning), duplicates `led_mode_fourier_test()` in the Modes test, and makes
       `led_matrix` include `spectrum.h`, while `spectrum` already depends on `led_matrix` in CMake.
@@ -70,19 +70,6 @@ so it was reviewed by reading only.
       - [ ] Consider moving the modes (`set_led_mode`, pixel art, rainbow) into their own `led_modes.c`,
             so `led_matrix.c` is only the pixel/DMA driver. If `set_led_mode` stays, it still needs
             `spectrum_reset()`, which is the reason for the include.
-
-- [ ] **Feed the visualizer audio from before the volume is applied.** [audio.c:122](Shared/audio.c#L122) passes
-      samples to `spectrum_add_sample()` *after* volume scaling, so the matrix goes dark at volume 0 and
-      nearly dark at volume 1-2. Pass `(left + right) / 2` from before the gain.
-
-- [ ] **Check the LED matrix hardware.** `LED_REFRESH_MS` exists to hide lost frames. WS2812s shouldn't
-      drop frames with a clean signal, so check:
-      - level shifting from 3.3 V to 5 V on DIN (e.g. 74AHCT125)
-      - a resistor of about 330 Ω in series on DIN
-      - a large capacitor (about 1000 µF) across the matrix supply
-      - a common ground between the Pico and the matrix supply
-      - the power budget: at `BRIGHTNESS 16`, a full-white frame is still close to 1 A
-
 ---
 
 ## 🌐 Web server (`Web_Server_Test`)
@@ -157,14 +144,14 @@ fit into the Demo.
       - `NUM_MODES == NUM_LED_MODES` and `MODE_SPECTRUM - 1 == fourier`
         (`Demo_Scripts.c` casts `(led_mode)(mode - 1)`)
       - `(RING_FRAMES & (RING_FRAMES - 1)) == 0` in `audio.c` (the ring index math needs a power of 2)
-- [ ] **Spectrum bands can end up with zero bins.** The `if (edge_hz < bin_hz)` line in
+- [x] **Spectrum bands can end up with zero bins.** The `if (edge_hz < bin_hz)` line in
       [spectrum.c](Shared/spectrum.c) repeats the existing `if (bin < 1)` check. The real gap is
       at the top end: after `if (bin > N / 2) bin = N / 2;` two edges can be equal. Then
       `bins == 0` in `compute_bars()`, which divides by zero and gives NaN. This can't happen with the
       current settings, but add a guard (`if (bins == 0) bins = 1;`) or a startup check.
-- [ ] **`STREAM_RELEASED` sets `source_playing = true`** ([bt_speaker.c:106](Shared/bt_speaker.c#L106)).
+- [x] **`STREAM_RELEASED` sets `source_playing = true`** ([bt_speaker.c:106](Shared/bt_speaker.c#L106)).
       A released stream means nothing is playing, so `false` seems more accurate.
-- [ ] **Stop being discoverable while connected.** Call `gap_discoverable_control(0)` when A2DP connects,
+- [x] **Stop being discoverable while connected.** Call `gap_discoverable_control(0)` when A2DP connects,
       and `1` again on disconnect, so other devices don't see the speaker while it's in use.
 - [ ] **Replace the app_state globals with a struct** (the TODO is already in `app_state.h`). This becomes
       required if work moves to the second core or to `threadsafe_background`, because shared state then
