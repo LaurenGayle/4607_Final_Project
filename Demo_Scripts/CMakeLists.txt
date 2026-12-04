@@ -56,6 +56,7 @@ pico_enable_stdio_usb(Demo_Scripts 1)
 # Add the standard library to the build
 target_link_libraries(Demo_Scripts
         pico_stdlib
+        pico_multicore
         shared_bt_speaker
         shared_audio
         shared_display

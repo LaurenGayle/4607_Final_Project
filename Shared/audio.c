@@ -15,9 +15,17 @@
 /* PCM ring buffer (one frame = L and R int16 packed in 32 bits)          */
 /* ====================================================================== */
 
+/*
+ * Single producer / single consumer. With pico_cyw43_arch_threadsafe_background
+ * the producer (BTstack -> SBC decoder) runs in a low-priority IRQ on core 0 and
+ * the consumer (pump_audio) runs in the main loop, which that IRQ can interrupt.
+ * So only the producer writes ring_head and only the consumer writes ring_tail;
+ * a reset requested from the BTstack side is carried out by the consumer.
+ */
 static uint32_t ring[RING_FRAMES];
-static uint32_t ring_head;   /* write index */
-static uint32_t ring_tail;   /* read index  */
+static volatile uint32_t ring_head;      /* write index (producer only) */
+static volatile uint32_t ring_tail;      /* read index  (consumer only) */
+static volatile bool     reset_requested;
 static bool     playing;     /* true once prebuffer level reached */
 
 static uint32_t stat_overflow_frames;
@@ -29,8 +37,18 @@ static inline uint32_t ring_level(void) {
     return (ring_head - ring_tail) & (RING_FRAMES - 1);
 }
 
+/* Called from BTstack callbacks: pump_audio empties the ring on its next run */
 static void ring_reset(void) {
-    ring_head = ring_tail = 0;
+    reset_requested = true;
+}
+
+/* Consumer side: drop everything buffered. Interrupts are off so the
+ * producer can't push halfway through. */
+static void ring_apply_reset(void) {
+    uint32_t irq = save_and_disable_interrupts();
+    ring_tail = ring_head;
+    reset_requested = false;
+    restore_interrupts(irq);
     playing = false;
 }
 
@@ -89,6 +107,8 @@ struct audio_buffer_pool *audio_init(void) {
  * keeps latency roughly constant.
  */
 void pump_audio(struct audio_buffer_pool *pool) {
+    if (reset_requested) ring_apply_reset();
+
     if (!playing) {
         if (ring_level() < PREBUFFER_FRAMES) return;
         playing = true;

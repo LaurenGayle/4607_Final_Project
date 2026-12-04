@@ -80,7 +80,7 @@ fit into the Demo.
 
 ### Merging it into the Demo
 
-- [ ] **Choose one CYW43 arch library.** The web test links `pico_cyw43_arch_lwip_threadsafe_background`.
+- [x] **Choose one CYW43 arch library.** The web test links `pico_cyw43_arch_lwip_threadsafe_background`.
       The Demo links `pico_cyw43_arch_poll` and depends on "everything runs from one loop, so no locking"
       (the audio ring buffer, `app_state`, the BTstack callbacks). A program can only link one arch
       variant. **Recommended: `pico_cyw43_arch_lwip_poll`.** lwIP and BTstack then both run inside
@@ -161,7 +161,7 @@ fit into the Demo.
 
 ## 🟢 Cleanup
 
-- [ ] Remove the now-unused `led_fill()` and `led_colors[]` / `NUM_LED_COLORS` (nothing outside
+- [x] Remove the now-unused `led_fill()` and `led_colors[]` / `NUM_LED_COLORS` (nothing outside
       `led_matrix.c` uses them since the modes change).
 - [ ] Move the `/* Modes: ... */` enum in `led_matrix.h` next to the mode functions at the bottom,
       and fix the trailing whitespace on `led_mode_pixel_art`.
@@ -196,19 +196,7 @@ fit into the Demo.
 
 ## 🧭 Next steps
 
-1. **Fix the new bug and commit** the staged changes.
-2. **Measure:** fix the loop timer, then record worst-case loop time and underruns while playing
-   music. This gives a baseline before adding Wi-Fi.
-3. **Merge the web server into the Demo** (see the 🌐 section): change to `pico_cyw43_arch_lwip_poll`,
-   connect to Wi-Fi without blocking, add a `Shared/web_server.c` with a `/status` endpoint first, then the
-   control endpoints. Measure again with Wi-Fi and Bluetooth both running.
-4. **Use both cores** (one of the project's learning goals):
-   - core 0: Bluetooth, Wi-Fi, audio, buttons
-   - core 1: FFT, LED matrix, LCD
-   - pass samples through a lock-free ring or the inter-core FIFO
-
-   This also removes the risk of LCD and FFT work making the audio stall.
-5. **Host-side unit tests** (normal `gcc`, no Pico) for the pure-logic modules: `song_title`
-   (UTF-8 edge cases), the button state machine (fake clock), the ring buffer and drift logic,
-   the spectrum band and dB math, and, once it exists, the web server's request parsing.
-6. **Final script:** clean Demo_Scripts up into the final app and remove dead code.
+1. Reorganize repository to have a folder for each component with their .h and .c files into own folders with .md file explaining the functionality of the component
+2. Make the webserver more user friendly and have the ability to do custom pixel art.
+3. Change rainbow LED mode to animation.
+4. Clean up everything, make it look industry standard!

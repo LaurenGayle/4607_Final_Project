@@ -64,7 +64,7 @@ target_sources(shared_bt_speaker INTERFACE ${SHARED_DIR}/bt_speaker.c)
 target_link_libraries(shared_bt_speaker INTERFACE
         shared_audio
         shared_song_title
-        pico_cyw43_arch_lwip_poll
+        pico_cyw43_arch_lwip_threadsafe_background
         pico_btstack_cyw43
         pico_btstack_classic)
 
@@ -72,4 +72,4 @@ add_library(shared_webserver INTERFACE)
 target_sources(shared_webserver INTERFACE ${SHARED_DIR}/webserver.c)
 target_link_libraries(shared_webserver INTERFACE
         shared_config
-        pico_cyw43_arch_lwip_poll)
+        pico_cyw43_arch_lwip_threadsafe_background)

@@ -20,8 +20,13 @@
  *   Buttons: Vol+ -> GP13, Mode -> GP14, Vol- -> GP15 (to GND, internal pull-ups)
  *   LEDs:    DIN -> GP16
  *
- * Everything runs from one main loop (pico_cyw43_arch_poll), so no locking
- * is needed. The loop never sleeps: Bluetooth and audio need constant polling.
+ * Uses pico_cyw43_arch_lwip_threadsafe_background: BTstack and lwIP run from a
+ * low-priority IRQ on core 0 (the core that called cyw43_arch_init), so the
+ * main loop no longer polls them. Code outside that IRQ (the main loop, core 1)
+ * must hold the async-context lock (cyw43_arch_lwip_begin/end) before calling
+ * into BTstack or lwIP. Core 0's main loop moves audio to I2S, reads the
+ * buttons and drives the LCD and LEDs; core 1 brings up Wi-Fi and the web server.
+ * The main loop never sleeps: audio needs constant feeding.
  * The LED matrix is fed by DMA and the LCD is only written when its text
  * changes, so neither stalls the audio.
  *
@@ -46,6 +51,7 @@
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
+#include "pico/multicore.h"
 
 #include "config.h"
 #include "app_state.h"
@@ -58,40 +64,8 @@
 #include "spectrum.h"
 #include "webserver.h"
 
-int main(void) {
-    stdio_init_all();
-    printf("\n=== Demo_Scripts starting ===\n");
-
-    /* Set up I2S first: it claims DMA channel 0 and PIO0 SM0 by number,
-     * and the other drivers then take whatever is still free. */
-    struct audio_buffer_pool *pool = audio_init();
-
-    if (cyw43_arch_init()) {
-        printf("CYW43 (wireless chip) init failed\n");
-        return 1;
-    }
-
-    lcd_init();
-    update_display();
-    led_init();
-    spectrum_init();
-
-    button_t btn_up, btn_down, btn_mode;
-    button_init(&btn_up, BTN_VOL_UP_PIN);
-    button_init(&btn_down, BTN_VOL_DOWN_PIN);
-    button_init(&btn_mode, BTN_MODE_PIN);
-
-    bluetooth_init();
-
-    // bool led_mode_pending = true;     /* show mode 1 at startup too */
-    absolute_time_t next_led_refresh = get_absolute_time();
-
-    absolute_time_t next_display = get_absolute_time();
-#if DEBUG
-    absolute_time_t next_stats   = make_timeout_time_ms(5000);
-    uint32_t loop_start, current_run, average_case = 0;
-    uint32_t worst_case = 0, iteration = 0, wc_iteration = 0, average_iteration = 0;
-#endif
+void webserver_core1(){
+    uint32_t pico_ip = 0;
 
     // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
@@ -102,19 +76,14 @@ int main(void) {
     }
     bool web_server_started = false;
 
-    while (true) { 
-#if DEBUG
-        loop_start = time_us_32();
-#endif
-        cyw43_arch_poll();          /* runs BTstack: receive + decode */
-        pump_audio(pool);           /* feed decoded audio to the speakers */
-
+    while(true){
         if (!web_server_started && !wifi_failed_reported) {
             int wifi_status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
             if (wifi_status == CYW43_LINK_UP) {
                 printf("connection successful\n");
-                printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
+                //printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
                 cyw43_arch_lwip_begin();
+                pico_ip = ip4_addr_get_u32(netif_ip4_addr(netif_default));
                 struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
                 tcp_bind(pcb, IP_ANY_TYPE, 80);
                 pcb = tcp_listen_with_backlog(pcb, 4);
@@ -127,6 +96,63 @@ int main(void) {
                 wifi_failed_reported = true;
             }
         }
+        #if DEBUG
+                printf("[STATS] IP: %d.%d.%d.%d\n",
+                    (pico_ip >> 0) & 0xFF,
+                    (pico_ip >> 8) & 0xFF,
+                    (pico_ip >> 16) & 0xFF,
+                    (pico_ip >> 24) & 0xFF);
+        #endif
+        /* Nothing time-critical here: lwIP runs in core 0's background IRQ.
+         * Sleeping keeps core 1 from hammering the shared async-context lock. */
+        sleep_ms(100);
+    }
+
+}
+
+int main(void) {
+    stdio_init_all();
+    printf("\n=== Demo_Scripts starting ===\n");
+
+    if (cyw43_arch_init()) { //do this first since both cores use wireless chip
+        printf("CYW43 (wireless chip) init failed\n");
+        return 1;
+    }
+
+    multicore_launch_core1(webserver_core1);  /* core 1 runs the web server */
+
+    /* Set up I2S first: it claims DMA channel 0 and PIO0 SM0 by number,
+     * and the other drivers then take whatever is still free. */
+    struct audio_buffer_pool *pool = audio_init();
+
+
+    lcd_init();
+    update_display();
+    led_init();
+    spectrum_init();
+
+    button_t btn_up, btn_down, btn_mode;
+    button_init(&btn_up, BTN_VOL_UP_PIN);
+    button_init(&btn_down, BTN_VOL_DOWN_PIN);
+    button_init(&btn_mode, BTN_MODE_PIN);
+
+    bluetooth_init();
+    
+    // bool led_mode_pending = true;     /* show mode 1 at startup too */
+    absolute_time_t next_led_refresh = get_absolute_time();
+
+    absolute_time_t next_display = get_absolute_time();
+#if DEBUG
+    absolute_time_t next_stats   = make_timeout_time_ms(5000);
+    uint32_t loop_start, current_run, average_case = 0;
+    uint32_t worst_case = 0, iteration = 0, wc_iteration = 0, average_iteration = 0;
+#endif
+
+    while (true) { 
+#if DEBUG
+        loop_start = time_us_32();
+#endif
+        pump_audio(pool);           /* feed decoded audio to the speakers */
 
         /* Buttons and LED Matrix */
         /* Mode: short press (on release) = next mode, long press = play / pause */

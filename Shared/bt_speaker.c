@@ -243,7 +243,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel,
     }
 }
 
-void bluetooth_init(void) {
+static void bluetooth_init_locked(void) {
     l2cap_init();
     sdp_init();
     a2dp_sink_init();
@@ -298,7 +298,7 @@ void bluetooth_init(void) {
     hci_power_control(HCI_POWER_ON);
 }
 
-void bluetooth_toggle_play_pause(void) {
+static void toggle_play_pause_locked(void) {
     if (avrcp_cid == 0) {
         printf("[AVRCP] Play/pause ignored: not connected\n");
         return;
@@ -314,7 +314,7 @@ void bluetooth_toggle_play_pause(void) {
     source_playing = !source_playing;
 }
 
-void bluetooth_next_track(void) {
+static void next_track_locked(void) {
     if (avrcp_cid == 0) {
         printf("[AVRCP] Next track ignored: not connected\n");
         return;
@@ -323,11 +323,47 @@ void bluetooth_next_track(void) {
     printf("[AVRCP] Sent next track\n");
 }
 
-void bluetooth_previous_track(void) {
+static void previous_track_locked(void) {
     if (avrcp_cid == 0) {
         printf("[AVRCP] Previous track ignored: not connected\n");
         return;
     }
     avrcp_controller_backward(avrcp_cid);
     printf("[AVRCP] Sent previous track\n");
+}
+
+/* ---------------------------------------------------------------------- */
+/* Public entry points                                                    */
+/*                                                                        */
+/* With pico_cyw43_arch_threadsafe_background, BTstack runs from an IRQ   */
+/* inside the CYW43 async context. Calls into BTstack from the main loop  */
+/* (or another core) must hold that context's lock.                       */
+/* ---------------------------------------------------------------------- */
+
+void bluetooth_init(void) {
+    async_context_t *ctx = cyw43_arch_async_context();
+    async_context_acquire_lock_blocking(ctx);
+    bluetooth_init_locked();
+    async_context_release_lock(ctx);
+}
+
+void bluetooth_toggle_play_pause(void) {
+    async_context_t *ctx = cyw43_arch_async_context();
+    async_context_acquire_lock_blocking(ctx);
+    toggle_play_pause_locked();
+    async_context_release_lock(ctx);
+}
+
+void bluetooth_next_track(void) {
+    async_context_t *ctx = cyw43_arch_async_context();
+    async_context_acquire_lock_blocking(ctx);
+    next_track_locked();
+    async_context_release_lock(ctx);
+}
+
+void bluetooth_previous_track(void) {
+    async_context_t *ctx = cyw43_arch_async_context();
+    async_context_acquire_lock_blocking(ctx);
+    previous_track_locked();
+    async_context_release_lock(ctx);
 }
