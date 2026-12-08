@@ -4,7 +4,8 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 
-#define WIFI_SSID "wustl-guest-2.0"
+#define WIFI_SSID "iPhone (38)"
+#define WIFI_PASSWORD "cerealguy2"
 
 static bool led_on = false;
 
@@ -60,8 +61,8 @@ int main() {
 
     if (cyw43_arch_init()) { printf("init failed\n"); return 1; }
     cyw43_arch_enable_sta_mode();
-    if (cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, NULL,
-                                           CYW43_AUTH_OPEN, 30000)) {
+    if (cyw43_arch_wifi_connect_timeout_ms(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 30000)) {
+                                           //CYW43_AUTH_OPEN, 30000)) {
         printf("Failed to connect\n");
         return 1;
     }
@@ -77,5 +78,8 @@ int main() {
     tcp_accept(pcb, accept_cb);
     cyw43_arch_lwip_end();
 
-    while (true) sleep_ms(1000);
+    while (true){
+        printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
+        sleep_ms(1000);
+    }
 }

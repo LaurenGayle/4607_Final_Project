@@ -206,7 +206,6 @@ static void avrcp_controller_packet_handler(uint8_t packet_type, uint16_t channe
 }
 
 /* AVRCP target: BTstack requires a handler for this role; we ignore its events */
-// TODO: try to print to serial
 static void avrcp_target_packet_handler(uint8_t packet_type, uint16_t channel,
                                         uint8_t *packet, uint16_t size) {
     (void)packet_type;

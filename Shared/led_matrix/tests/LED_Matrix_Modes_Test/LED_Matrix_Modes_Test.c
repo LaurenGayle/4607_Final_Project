@@ -3,14 +3,14 @@
  *
  * The Mode button (GP14) cycles pixel art -> rainbow -> fourier.
  *
- * Fourier mode runs the shared spectrum visualizer (Shared/spectrum.c) on a
+ * Fourier mode runs the shared spectrum visualizer (Shared/spectrum/spectrum.c) on a
  * generated test signal instead of Bluetooth audio, so it needs no phone or
  * speakers:
  *   - a tone sweeping from low to high pitch every 6 s: one lit column should
  *     move from the LEFT edge to the RIGHT edge, bars growing UPWARD
  *   - a bass "kick" twice a second: the left columns should pulse
  * If the bars move the wrong way or grow sideways, fix the LED_* geometry
- * settings in Shared/config.h.
+ * settings in Shared/config/config.h.
  */
 #include <stdio.h>
 #include <math.h>

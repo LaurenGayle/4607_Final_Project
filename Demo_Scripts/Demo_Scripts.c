@@ -45,7 +45,8 @@
  *   led_matrix.h/.c   WS2812 matrix via PIO + DMA
  *   spectrum.h/.c     FFT of the playing audio -> bars on the LED matrix
  *
- * These files live in ../Shared so every project uses the same copy.
+ * Each lives in its own folder, ../Shared/<name>/ (config.h is in ../Shared/config/),
+ * so every project uses the same copy.
  */
 
 #include <stdio.h>
@@ -66,11 +67,12 @@
 
 void webserver_core1(){
     uint32_t pico_ip = 0;
+    int ip_print = 0;
 
     // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
     bool wifi_failed_reported = cyw43_arch_wifi_connect_async(
-        WIFI_SSID, NULL, CYW43_AUTH_OPEN) != 0;
+        WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0;
     if (wifi_failed_reported) {
         printf("Failed to start Wi-Fi connection; continuing without the web server\n");
     }
@@ -96,13 +98,15 @@ void webserver_core1(){
                 wifi_failed_reported = true;
             }
         }
-        #if DEBUG
-                printf("[STATS] IP: %d.%d.%d.%d\n",
-                    (pico_ip >> 0) & 0xFF,
-                    (pico_ip >> 8) & 0xFF,
-                    (pico_ip >> 16) & 0xFF,
-                    (pico_ip >> 24) & 0xFF);
-        #endif
+
+        if( web_server_started && ip_print < 1000000) {
+            ip_print++;
+            printf("[STATS] IP: %d.%d.%d.%d\n",
+                (pico_ip >> 0) & 0xFF,
+                (pico_ip >> 8) & 0xFF,
+                (pico_ip >> 16) & 0xFF,
+                (pico_ip >> 24) & 0xFF);
+        }
         /* Nothing time-critical here: lwIP runs in core 0's background IRQ.
          * Sleeping keeps core 1 from hammering the shared async-context lock. */
         sleep_ms(100);
@@ -114,17 +118,14 @@ int main(void) {
     stdio_init_all();
     printf("\n=== Demo_Scripts starting ===\n");
 
-    if (cyw43_arch_init()) { //do this first since both cores use wireless chip
-        printf("CYW43 (wireless chip) init failed\n");
-        return 1;
-    }
-
-    multicore_launch_core1(webserver_core1);  /* core 1 runs the web server */
-
     /* Set up I2S first: it claims DMA channel 0 and PIO0 SM0 by number,
      * and the other drivers then take whatever is still free. */
     struct audio_buffer_pool *pool = audio_init();
 
+    if (cyw43_arch_init()) {
+        printf("CYW43 (wireless chip) init failed\n");
+        return 1;
+    }
 
     lcd_init();
     update_display();
@@ -137,7 +138,9 @@ int main(void) {
     button_init(&btn_mode, BTN_MODE_PIN);
 
     bluetooth_init();
-    
+
+    multicore_launch_core1(webserver_core1);  /* core 1 runs the web server */
+
     // bool led_mode_pending = true;     /* show mode 1 at startup too */
     absolute_time_t next_led_refresh = get_absolute_time();
 
@@ -218,6 +221,7 @@ int main(void) {
             printf("[STATS] loop average case %u ms (iteration %u)\n", average_case / 1000, average_iteration);
             //printf("[STATS] loop current case %u ms (iteration %u)\n", current_run / 1000, iteration);
             //I2S buffer holds 4, 256 samples each = 4 * 256 * 4 bytes = 4 KB, so the loop must run faster than 4 KB / (44100 samples/sec * 4 bytes/sample) = 23 ms
+            // 46ms now
         }
 
         /* Measure the time it takes to run the loop */

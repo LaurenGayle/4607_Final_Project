@@ -6,7 +6,8 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 
-#define WIFI_SSID "wustl-guest-2.0"
+#define WIFI_SSID "iPhone (38)"
+#define WIFI_PASSWORD "cerealguy2"
 
 static bool led_on = false;
 

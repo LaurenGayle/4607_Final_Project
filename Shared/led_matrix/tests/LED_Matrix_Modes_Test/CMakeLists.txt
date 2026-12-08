@@ -35,8 +35,8 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-# Shared components (.h/.c files live in ../Shared, see Shared/shared.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/../Shared/shared.cmake)
+# Shared components (each in its own Shared/<name>/ folder, see Shared/shared.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../shared.cmake)
 
 add_executable(LED_Matrix_Modes_Test LED_Matrix_Modes_Test.c )
 
