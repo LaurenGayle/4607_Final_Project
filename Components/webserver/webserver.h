@@ -6,7 +6,7 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 
-#define WIFI_SSID "wustl-2.0"
+#define WIFI_SSID "Phrog Phone"
 #define WIFI_PASSWORD "pico-password"
 
 static bool led_on = false;
