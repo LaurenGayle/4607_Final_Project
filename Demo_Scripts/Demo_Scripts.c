@@ -70,7 +70,7 @@ void webserver_core1(){
     // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
     bool wifi_failed_reported = cyw43_arch_wifi_connect_async(
-        WIFI_SSID, NULL, CYW43_AUTH_OPEN) != 0;
+        WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0;
     if (wifi_failed_reported) {
         printf("Failed to start Wi-Fi connection; continuing without the web server\n");
     }
