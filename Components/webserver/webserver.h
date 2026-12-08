@@ -6,8 +6,13 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 
+<<<<<<< HEAD:Components/webserver/webserver.h
 #define WIFI_SSID "Phrog Phone"
 #define WIFI_PASSWORD "pico-password"
+=======
+#define WIFI_SSID "" // add when connecting to wifi
+#define WIFI_PASSWORD "" // add when connecting to wifi.
+>>>>>>> origin/rainbow_wave:Shared/webserver.h
 
 static bool led_on = false;
 

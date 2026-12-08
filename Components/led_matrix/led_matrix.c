@@ -13,6 +13,7 @@
 
 #define SWEEP_SEC 6
 #define KICKS_PER_SEC 2
+#define RAINBOW_PERIOD_MS 3000   /* time for the rainbow to scroll one full cycle */
 
 /* WS2812 PIO program (same as the pico-examples ws2812.pio, pre-assembled)
  * .side_set 1 ; T1=2 T2=5 T3=3
@@ -101,14 +102,35 @@ bool led_mode_pixel_art(void) {
     return led_show();
 }
 
+/* hue 0-255 -> fully saturated RGB */
+static void hue_to_rgb(uint8_t hue, uint8_t *r, uint8_t *g, uint8_t *b) {
+    uint8_t region = hue / 43;
+    uint8_t rem = (hue - region * 43) * 6;   /* 0..252 */
+    switch (region) {
+        case 0:  *r = 255;       *g = rem;       *b = 0;         break;
+        case 1:  *r = 255 - rem; *g = 255;       *b = 0;         break;
+        case 2:  *r = 0;         *g = 255;       *b = rem;       break;
+        case 3:  *r = 0;         *g = 255 - rem; *b = 255;       break;
+        case 4:  *r = rem;       *g = 0;         *b = 255;       break;
+        default: *r = 255;       *g = 0;         *b = 255 - rem; break;
+    }
+}
 
+
+/* Call every loop while in rainbow mode. Returns true when a frame was sent. */
 bool led_mode_rainbow(void) {
-    led_clear();
-    for(int x = 0; x < LED_WIDTH; x++) {
-        for(int y = 0; y < LED_HEIGHT; y++) {
-            uint8_t r = (x * 255) / (LED_WIDTH - 1);
-            uint8_t g = (y * 255) / (LED_HEIGHT - 1);
-            uint8_t b = 255 - ((x + y) * 255) / (LED_WIDTH + LED_HEIGHT - 2);
+    if (!led_ready()) return false;   /* previous frame still going out */
+
+    /* Time-based phase, so the speed doesn't depend on how often you call this */
+    uint32_t ms = to_ms_since_boot(get_absolute_time());
+    uint8_t phase = ((ms % RAINBOW_PERIOD_MS) * 256) / RAINBOW_PERIOD_MS;
+
+    for (int x = 0; x < LED_WIDTH; x++) {
+        for (int y = 0; y < LED_HEIGHT; y++) {
+            /* x + y makes diagonal bands; use just x for vertical bands */
+            uint8_t hue = ((x + y) * 256) / (LED_WIDTH + LED_HEIGHT) - phase;
+            uint8_t r, g, b;
+            hue_to_rgb(hue, &r, &g, &b);
             led_set_pixel(x, y, r, g, b);
         }
     }
