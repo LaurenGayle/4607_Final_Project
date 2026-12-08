@@ -69,11 +69,12 @@
 
 void webserver_core1(){
     uint32_t pico_ip = 0;
+    uint32_t ip_print = 0;
 
     // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
-    bool wifi_failed_reported = cyw43_arch_wifi_connect_async(
-        WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0;
+    bool wifi_failed_reported = cyw43_arch_wifi_connect_async(WIFI_SSID, NULL, CYW43_AUTH_OPEN) != 0;
+    // cyw43_arch_wifi_connect_async(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0;
     if (wifi_failed_reported) {
         printf("Failed to start Wi-Fi connection; continuing without the web server\n");
     }
@@ -99,6 +100,15 @@ void webserver_core1(){
                 printf("Wi-Fi connection failed; continuing without the web server\n");
                 wifi_failed_reported = true;
             }
+        }
+
+        if( web_server_started && ip_print < 1000000) {
+            ip_print++;
+            printf("[STATS] IP: %d.%d.%d.%d\n",
+                (pico_ip >> 0) & 0xFF,
+                (pico_ip >> 8) & 0xFF,
+                (pico_ip >> 16) & 0xFF,
+                (pico_ip >> 24) & 0xFF);
         }
 
         /* Nothing time-critical here: lwIP runs in core 0's background IRQ.
