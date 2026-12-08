@@ -10,6 +10,8 @@
  *       line 1: "Mode N"           (Mode button cycles 1 -> 2 -> 3 -> 1;
  *                                   holding Mode pauses / resumes the music)
  *       line 2: song title          (scrolls if longer than 16 characters)
+ *               IP address         when a phone is connected but there is no song title
+ *                                   (open it in a browser)
  *               "Volume: N/10"     for a few seconds after Vol+ / Vol- is pressed
  *                                   (holding Vol+ / Vol- skips to the next / previous song)
  *   - LED matrix (WS2812): mode 1 = pixel art, mode 2 = rainbow, mode 3 = spectrum analyzer (FFT of the audio)
@@ -45,7 +47,7 @@
  *   led_matrix.h/.c   WS2812 matrix via PIO + DMA
  *   spectrum.h/.c     FFT of the playing audio -> bars on the LED matrix
  *
- * Each lives in its own folder, ../Shared/<name>/ (config.h is in ../Shared/config/),
+ * Each lives in its own folder, ../Components/<name>/ (config.h is in ../Components/config/),
  * so every project uses the same copy.
  */
 
@@ -67,7 +69,6 @@
 
 void webserver_core1(){
     uint32_t pico_ip = 0;
-    int ip_print = 0;
 
     // Connecting to Wi-Fi (CYW43 was initialized above).
     cyw43_arch_enable_sta_mode();
@@ -86,6 +87,7 @@ void webserver_core1(){
                 //printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
                 cyw43_arch_lwip_begin();
                 pico_ip = ip4_addr_get_u32(netif_ip4_addr(netif_default));
+                wifi_ip = pico_ip;              /* shown on the LCD when there is no song title */
                 struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
                 tcp_bind(pcb, IP_ANY_TYPE, 80);
                 pcb = tcp_listen_with_backlog(pcb, 4);
@@ -99,14 +101,6 @@ void webserver_core1(){
             }
         }
 
-        if( web_server_started && ip_print < 1000000) {
-            ip_print++;
-            printf("[STATS] IP: %d.%d.%d.%d\n",
-                (pico_ip >> 0) & 0xFF,
-                (pico_ip >> 8) & 0xFF,
-                (pico_ip >> 16) & 0xFF,
-                (pico_ip >> 24) & 0xFF);
-        }
         /* Nothing time-critical here: lwIP runs in core 0's background IRQ.
          * Sleeping keeps core 1 from hammering the shared async-context lock. */
         sleep_ms(100);

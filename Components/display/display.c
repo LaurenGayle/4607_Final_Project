@@ -52,6 +52,12 @@ void update_display(void) {
 
     if (volume_visible) {
         snprintf(line, sizeof line, "Volume: %d/%d", volume, VOLUME_MAX);
+    } else if (bt_connected && song_title[0] == '\0' && wifi_ip != 0) {
+        /* Connected but no song title: show the address of the web page instead */
+        uint32_t ip = wifi_ip;
+        snprintf(line, sizeof line, "%u.%u.%u.%u",
+                 (unsigned)(ip & 0xFF), (unsigned)((ip >> 8) & 0xFF),
+                 (unsigned)((ip >> 16) & 0xFF), (unsigned)((ip >> 24) & 0xFF));
     } else if (!bt_connected) {
         snprintf(line, sizeof line, "Waiting for BT");
     } else if (song_title[0] == '\0') {

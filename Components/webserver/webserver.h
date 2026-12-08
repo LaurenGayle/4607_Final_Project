@@ -6,12 +6,10 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 
-#define WIFI_SSID "iPhone (38)"
-#define WIFI_PASSWORD "cerealguy2"
+#define WIFI_SSID "Phrog Phone"
+#define WIFI_PASSWORD "pico-password"
 
 static bool led_on = false;
-
-static void send_response(struct tcp_pcb *pcb, const char *status, const char *body);
 
 static err_t recv_cb(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err);
 

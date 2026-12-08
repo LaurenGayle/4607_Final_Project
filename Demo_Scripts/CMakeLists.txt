@@ -39,8 +39,8 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-# Shared components (each in its own Shared/<name>/ folder, see Shared/shared.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/../Shared/shared.cmake)
+# Components (each in its own Components/<name>/ folder, see Components/components.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../Components/components.cmake)
 
 add_executable(Demo_Scripts
         Demo_Scripts.c
@@ -57,13 +57,13 @@ pico_enable_stdio_usb(Demo_Scripts 1)
 target_link_libraries(Demo_Scripts
         pico_stdlib
         pico_multicore
-        shared_bt_speaker
-        shared_audio
-        shared_display
-        shared_buttons
-        shared_led_matrix
-        shared_spectrum
-        shared_webserver)
+        components_bt_speaker
+        components_audio
+        components_display
+        components_buttons
+        components_led_matrix
+        components_spectrum
+        components_webserver)
 
 # Enable lwIP for the Wi-Fi web server while retaining the Bluetooth stack.
 target_compile_definitions(Demo_Scripts PRIVATE CYW43_LWIP=1)

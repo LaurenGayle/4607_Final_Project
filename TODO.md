@@ -5,7 +5,7 @@ These reflect commit `c19fa1f` ("dual core now"): the Demo now runs BTstack and 
 `pico_cyw43_arch_lwip_threadsafe_background`, and core 1 brings up Wi-Fi and the web server.
 Items are grouped by priority. Check them off as they are done.
 
-Build status: `Demo_Scripts` and all of `Shared/` compile (syntax-only check with the Demo's own
+Build status: `Demo_Scripts` and all of `Components/` compile (syntax-only check with the Demo's own
 compile flags). There are warnings in `webserver.h` (static prototypes with no definition), the `printf`
 formats in the loop stats, and unused callback parameters.
 
@@ -29,14 +29,14 @@ Several items ticked last time are only partly done; they are reopened below and
       core 1 starts, not before `audio_init()`.
 
 - [ ] **The web server overwrites the Bluetooth status LED.** `bt_speaker.c` uses the onboard LED to show
-      the connection (on = connected, [bt_speaker.c:87](Shared/bt_speaker/bt_speaker.c#L87) /
-      [:120](Shared/bt_speaker/bt_speaker.c#L120)). [webserver.c:37](Shared/webserver/webserver.c#L37) sets the LED to
+      the connection (on = connected, [bt_speaker.c:87](Components/bt_speaker/bt_speaker.c#L87) /
+      [:120](Components/bt_speaker/bt_speaker.c#L120)). [webserver.c:37](Components/webserver/webserver.c#L37) sets the LED to
       `led_on` on **every** request, including `/mode` and `/status`. One button press on the web page turns
       the "connected" light off. Pick one owner: drop `/led/on|off` (it was only for the test), or only
       touch the LED on those two routes and give the BT status a different indicator.
 
 - [ ] **`mode` is changed from two places at once.** The lwIP callback runs in a low-priority interrupt on
-      core 0 ([webserver.c:34](Shared/webserver/webserver.c#L34)), and the main loop runs on the same core
+      core 0 ([webserver.c:34](Components/webserver/webserver.c#L34)), and the main loop runs on the same core
       ([Demo_Scripts.c:161](Demo_Scripts/Demo_Scripts.c#L161)). Both do `mode = (mode % NUM_MODES) + 1`. If
       the interrupt lands in the middle of the main loop's update, one change is lost. Also, `mode` is
       read three times per loop pass (lines 171, 173, 179) and can change between those reads.
@@ -95,13 +95,13 @@ single-consumer notes in `audio.c`, and the `*_locked()` wrappers in `bt_speaker
       (`[A2DP]`, `[AVRCP]`, `set_song_title`) and in `webserver.c` runs in the low-priority interrupt. USB serial
       output from an interrupt can be dropped or block, and it delays SBC decoding. Keep them behind `#if DEBUG`, or
       have the callbacks record the event and let the main loop print it.
-- [ ] **`led_mode_pending` is declared in `config.h`** ([config.h:84](Shared/config/config.h#L84)), which is meant to
+- [ ] **`led_mode_pending` is declared in `config.h`** ([config.h:84](Components/config/config.h#L84)), which is meant to
       hold constants only. Move the `extern` to `app_state.h` (it's defined in `app_state.c`), mark it
       `volatile`, and delete the commented-out copy at [Demo_Scripts.c:141](Demo_Scripts/Demo_Scripts.c#L141).
 
 ---
 
-## 🌐 Web server (`Shared/webserver/webserver.c`)
+## 🌐 Web server (`Components/webserver/webserver.c`)
 
 ### Module structure
 
@@ -125,9 +125,9 @@ single-consumer notes in `audio.c`, and the `*_locked()` wrappers in `bt_speaker
       code is in `Demo_Scripts.c`, so `accept_cb` has to be public. Put it in `webserver_start()` in
       `webserver.c`, and check every return value (`tcp_listen_with_backlog` returns `NULL` on failure).
       The Wi-Fi connect code could similarly be a `wifi.c` with `wifi_start()` / `wifi_poll()`.
-- [ ] **Move the CMake settings into `Shared/`.**
-      - [x] `lwipopts.h` moved from `Demo_Scripts/` to `Shared/config/`, next to `btstack_config.h`.
-      - `shared_bt_speaker` and `shared_webserver` both link `pico_cyw43_arch_lwip_threadsafe_background`, so any
+- [ ] **Move the CMake settings into `Components/`.**
+      - [x] `lwipopts.h` moved from `Demo_Scripts/` to `Components/config/`, next to `btstack_config.h`.
+      - `components_bt_speaker` and `components_webserver` both link `pico_cyw43_arch_lwip_threadsafe_background`, so any
         project that uses Bluetooth is now also forced to build lwIP. Let each app's `CMakeLists.txt` choose the
         arch library, and have the shared libraries only depend on what they actually use.
 
@@ -154,7 +154,7 @@ single-consumer notes in `audio.c`, and the `*_locked()` wrappers in `bt_speaker
       - `NUM_MODES == NUM_LED_MODES` and `MODE_SPECTRUM - 1 == fourier` (`Demo_Scripts.c` casts `(led_mode)(mode - 1)`)
       - `(RING_FRAMES & (RING_FRAMES - 1)) == 0` in `audio.c`
 - [ ] **(reopened) Spectrum bands can still end up with zero bins.** The `bins == 0` guard was never added:
-      [spectrum.c:174-175](Shared/spectrum/spectrum.c#L174-L175) still divides by `bins`. Add
+      [spectrum.c:174-175](Components/spectrum/spectrum.c#L174-L175) still divides by `bins`. Add
       `if (bins == 0) bins = 1;`, or check once in `spectrum_init()`.
 - [ ] **`audio.c`: a stream restart can drop a little new audio.** `media_init()` (in the BTstack interrupt) only
       *requests* the reset. If the decoder pushes new frames before `pump_audio()` handles the request,
@@ -167,10 +167,10 @@ single-consumer notes in `audio.c`, and the `*_locked()` wrappers in `bt_speaker
 ## 🟢 Cleanup
 
 - [ ] **(reopened) `led_fill()`, `led_colors[]` and `NUM_LED_COLORS` are still there**
-      ([led_matrix.c:131](Shared/led_matrix/led_matrix.c#L131), [:190](Shared/led_matrix/led_matrix.c#L190),
-      [led_matrix.h:12-21](Shared/led_matrix/led_matrix.h#L12-L21)), and nothing uses them.
+      ([led_matrix.c:131](Components/led_matrix/led_matrix.c#L131), [:190](Components/led_matrix/led_matrix.c#L190),
+      [led_matrix.h:12-21](Components/led_matrix/led_matrix.h#L12-L21)), and nothing uses them.
 - [ ] **(reopened) Leftovers from `led_mode_fourier`:** `#include <math.h>` and `SWEEP_SEC` / `KICKS_PER_SEC`
-      in [led_matrix.c:5-15](Shared/led_matrix/led_matrix.c#L5-L15).
+      in [led_matrix.c:5-15](Components/led_matrix/led_matrix.c#L5-L15).
 - [ ] Move the `/* Modes: ... */` enum in `led_matrix.h` next to the mode functions, and fix the trailing whitespace.
 - [ ] Pixel art uses the literal numbers `15` and `8`. Use `LED_HEIGHT - 1` and a `SPRITE_SIZE` define.
 - [ ] `led_frames_refused` goes up on every loop pass that retries, so it overstates dropped frames.
@@ -178,17 +178,17 @@ single-consumer notes in `audio.c`, and the `*_locked()` wrappers in `bt_speaker
       libraries and build systems.
 - [ ] Add the web server to the component list in the `Demo_Scripts.c` header comment.
 - [ ] Add a `.gitattributes` with `* text=auto eol=lf`.
-- [ ] **Old test projects:** `Web_Server_Test` and `web_server_test_2` are now covered by the Demo. `web_server_test_2` is the
-      stock Pico example with placeholder credentials. Delete them or mark them as archived. `Bluetooth_Test`,
+- [ ] **Old test projects:** `web_server_test_2` has been deleted. `Web_Server_Test` is now covered by the Demo:
+      delete it or mark it as archived. `Bluetooth_Test`,
       `Speaker_Test` and `LCD_Test` still keep their own copies of the shared code.
 - [ ] **The README is out of date.** It says the web app "still needs to be merged in" and lists `Web_Server_Test` as
-      in progress. Document the dual-core / interrupt layout, the web routes, and how to open `Shared/webserver/frontend/index.html`.
+      in progress. Document the dual-core / interrupt layout, the web routes, and how to open `Components/webserver/frontend/index.html`.
 
 ---
 
 ## ✅ Done
 
-- [x] Web server integrated into the Demo: `Shared/webserver/webserver.c`, `CYW43_LWIP=1`, `shared_webserver` in CMake,
+- [x] Web server integrated into the Demo: `Components/webserver/webserver.c`, `CYW43_LWIP=1`, `components_webserver` in CMake,
       and a "Change mode" button on the web page (PR #2).
 - [x] Wi-Fi connects **without blocking** (`cyw43_arch_wifi_connect_async` + polling the link status), and the Demo
       keeps running if Wi-Fi fails.
@@ -212,8 +212,8 @@ single-consumer notes in `audio.c`, and the `*_locked()` wrappers in `bt_speaker
 
 1. **Fix the 🔴 bugs first.** The init-order race in particular can make a demo fail to boot.
 2. **Reorganize the repository: one folder per component, each with its `.h` / `.c` files and a `.md` explaining it.**
-   - [x] Each component is now in `Shared/<component>/` with a `tests/` subfolder for its test projects, and each
-     library in `shared.cmake` has its own include directory.
+   - [x] Each component is now in `Components/<component>/` with a `tests/` subfolder for its test projects, and each
+     library in `components.cmake` has its own include directory.
    - [ ] Add a `README.md` to each component folder. It should cover: what it does, its public functions, **which core or interrupt it runs
      in**, what shared state it reads or writes, and the hardware it claims (pins, PIO, DMA).
 3. **Make the web page easier to use, and add custom pixel art.**

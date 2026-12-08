@@ -28,35 +28,41 @@ set(PICO_BOARD pico2_w CACHE STRING "Board type")
 # Pull in Raspberry Pi Pico SDK (must be before project)
 include(pico_sdk_import.cmake)
 
-project(web_server_test_2 C CXX ASM)
+project(LED_Matrix_Modes_Test C CXX ASM)
 
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(web_server_test_2 web_server_test_2.c )
+# Components (each in its own Components/<name>/ folder, see Components/components.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../components.cmake)
 
-pico_set_program_name(web_server_test_2 "web_server_test_2")
-pico_set_program_version(web_server_test_2 "0.1")
+add_executable(LED_Matrix_Modes_Test LED_Matrix_Modes_Test.c )
+
+pico_set_program_name(LED_Matrix_Modes_Test "LED_Matrix_Modes_Test")
+pico_set_program_version(LED_Matrix_Modes_Test "0.1")
 
 # Modify the below lines to enable/disable output over UART/USB
-pico_enable_stdio_uart(web_server_test_2 0)
-pico_enable_stdio_usb(web_server_test_2 1)
+pico_enable_stdio_uart(LED_Matrix_Modes_Test 0)
+pico_enable_stdio_usb(LED_Matrix_Modes_Test 1)
 
 # Add the standard library to the build
-target_link_libraries(web_server_test_2
-        pico_stdlib)
+target_link_libraries(LED_Matrix_Modes_Test
+        pico_stdlib
+        components_led_matrix
+        components_buttons
+        components_spectrum)
 
 # Add the standard include files to the build
-target_include_directories(web_server_test_2 PRIVATE
+target_include_directories(LED_Matrix_Modes_Test PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
 )
 
 # Add any user requested libraries
-target_link_libraries(web_server_test_2 
-        pico_cyw43_arch_lwip_threadsafe_background
+target_link_libraries(LED_Matrix_Modes_Test 
+        
         )
 
-pico_add_extra_outputs(web_server_test_2)
+pico_add_extra_outputs(LED_Matrix_Modes_Test)
 
