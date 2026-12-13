@@ -16,7 +16,7 @@
 
 #define MEM_ALIGNMENT 4
 #ifndef MEM_SIZE
-#define MEM_SIZE 4000
+#define MEM_SIZE 16000   /* lwIP heap: copied HTTP responses (the /pixels reply is ~1.6 KB) */
 #endif
 #define MEMP_NUM_TCP_SEG 32
 #define MEMP_NUM_ARP_QUEUE 10

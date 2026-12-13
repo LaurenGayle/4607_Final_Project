@@ -51,6 +51,7 @@ target_link_libraries(Web_Server_Test
 # Add the standard include files to the build
 target_include_directories(Web_Server_Test PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
+        ${CMAKE_CURRENT_LIST_DIR}/../../../config   # wifi_secrets.h (git-ignored)
 )
 
 

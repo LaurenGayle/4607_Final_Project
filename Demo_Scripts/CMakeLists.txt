@@ -59,14 +59,16 @@ target_link_libraries(Demo_Scripts
         pico_multicore
         components_bt_speaker
         components_audio
-        components_display
+        components_lcd
         components_buttons
         components_led_matrix
         components_spectrum
-        components_webserver)
-
-# Enable lwIP for the Wi-Fi web server while retaining the Bluetooth stack.
-target_compile_definitions(Demo_Scripts PRIVATE CYW43_LWIP=1)
+        components_wifi
+        components_webserver
+        components_event_log
+        # Wireless chip variant (the components leave this choice to the app):
+        # BTstack and lwIP run from a background IRQ; this also sets CYW43_LWIP=1.
+        pico_cyw43_arch_lwip_threadsafe_background)
 
 # Add the standard include files to the build
 target_include_directories(Demo_Scripts PRIVATE

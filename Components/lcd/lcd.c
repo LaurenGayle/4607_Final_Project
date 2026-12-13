@@ -1,5 +1,5 @@
 /*
- * LCD driver: 16x2 HD44780 behind a PCF8574 I2C expander.
+ * LCD: everything that writes to the 16x2 HD44780 LCD behind a PCF8574 I2C expander.
  *
  * PCF8574 bit layout on the common backpack:
  *   P0 = RS, P1 = RW, P2 = EN, P3 = backlight, P4..P7 = D4..D7
@@ -14,7 +14,13 @@
 #include "pico/stdlib.h"
 #include "hardware/i2c.h"
 #include "config.h"
+#include "app_state.h"
+#include "event_log.h"
 #include "lcd.h"
+
+/* ========================================================================
+ * Driver
+ * ======================================================================== */
 
 #define LCD_RS         0x01
 #define LCD_EN         0x04
@@ -127,4 +133,109 @@ void lcd_init(void) {
 
     memset(lcd_shadow, ' ', sizeof lcd_shadow);   /* screen is blank after clear */
     lcd_retry_at = get_absolute_time();
+}
+
+/* ========================================================================
+ * Display contents: decides what text goes on each LCD line
+ * ======================================================================== */
+
+static bool volume_visible;
+static absolute_time_t volume_hide_at;
+
+void display_show_volume(void) {
+    volume_visible = true;
+    volume_hide_at = make_timeout_time_ms(VOLUME_SHOW_MS);
+}
+
+/* Fills out[17] with the 16-character window of title to show now.
+ * changed_at is when the title last changed (the scroll starts from there). */
+static void title_window(char *out, const char *title, absolute_time_t changed_at) {
+    int len = (int)strlen(title);
+    if (len <= 16) {
+        snprintf(out, 17, "%s", title);
+        return;
+    }
+
+    /* Long title: scroll it, pausing briefly at the start of each pass */
+    const int gap = (int)strlen(SCROLL_GAP);
+    const int cycle = len + gap;
+    int step = (int)(absolute_time_diff_us(changed_at, get_absolute_time()) /
+                     (SCROLL_STEP_MS * 1000));
+    int pos = step % (cycle + SCROLL_HOLD);
+    pos = pos < SCROLL_HOLD ? 0 : pos - SCROLL_HOLD;
+
+    for (int i = 0; i < 16; i++) {
+        int k = (pos + i) % cycle;
+        out[i] = k < len ? title[k] : SCROLL_GAP[k - len];
+    }
+    out[16] = '\0';
+}
+
+void update_display(void) {
+    char line[17];
+
+    /* The title is written from the BTstack interrupt: take a consistent copy */
+    static char title[TITLE_MAX + 1];
+    absolute_time_t title_changed_at;
+    app_state_get_title(title, &title_changed_at);
+
+    snprintf(line, sizeof line, "Mode %d", mode);
+    lcd_print_line(0, line);
+
+    if (volume_visible && time_reached(volume_hide_at)) {
+        volume_visible = false;
+    }
+
+    if (volume_visible) {
+        snprintf(line, sizeof line, "Volume: %d/%d", volume, VOLUME_MAX);
+    } else if (bt_connected && title[0] == '\0' && wifi_ip != 0) {
+        /* Connected but no song title: show the address of the web page instead */
+        uint32_t ip = wifi_ip;
+        snprintf(line, sizeof line, "%u.%u.%u.%u",
+                 (unsigned)(ip & 0xFF), (unsigned)((ip >> 8) & 0xFF),
+                 (unsigned)((ip >> 16) & 0xFF), (unsigned)((ip >> 24) & 0xFF));
+    } else if (!bt_connected) {
+        snprintf(line, sizeof line, "Waiting for BT");
+    } else if (title[0] == '\0') {
+        snprintf(line, sizeof line, "BT connected");
+    } else {
+        title_window(line, title, title_changed_at);
+    }
+    lcd_print_line(1, line);
+}
+
+/* ========================================================================
+ * Song title (from AVRCP metadata), converted to LCD-safe ASCII
+ * ======================================================================== */
+
+/*
+ * Titles arrive as UTF-8. The LCD only has ASCII, so curly quotes are
+ * replaced with straight ones and any other non-ASCII character with '?'.
+ */
+void set_song_title(const uint8_t *utf8, int len) {
+    /* Converted into a local copy first, then stored in one locked step,
+     * so the display never sees a half-written title.
+     * Static to keep it off the small IRQ stack (only BTstack calls this, one at a time). */
+    static char title[TITLE_MAX + 1];
+    int n = 0;
+    for (int i = 0; i < len && n < TITLE_MAX; i++) {
+        uint8_t c = utf8[i];
+        if (c >= 0x20 && c < 0x7F) {
+            title[n++] = (char)c;
+        } else if (c == 0xE2 && i + 2 < len && utf8[i + 1] == 0x80 &&
+                   utf8[i + 2] >= 0x98 && utf8[i + 2] <= 0x9D) {
+            title[n++] = utf8[i + 2] <= 0x9B ? '\'' : '"';   /* ' ' or " " */
+            i += 2;
+        } else if (c >= 0xC0) {
+            title[n++] = '?';      /* start of another multi-byte character */
+        }
+        /* 0x80-0xBF (continuation bytes) and control characters are skipped */
+    }
+    title[n] = '\0';
+    app_state_set_title(title);
+    event_log("[AVRCP] Now playing: %s\n", title);   /* called from the BTstack IRQ */
+}
+
+void clear_song_title(void) {
+    app_state_set_title("");
 }

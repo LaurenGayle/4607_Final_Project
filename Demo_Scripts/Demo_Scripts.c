@@ -39,13 +39,14 @@
  *   config.h          pins, timings, sizes (header only)
  *   app_state.h/.c    state shared between components (mode, volume, song title)
  *   audio.h/.c        PCM ring buffer, SBC decoding, I2S output
- *   song_title.h/.c   UTF-8 -> LCD-safe ASCII song title
  *   bt_speaker.h/.c   A2DP sink + AVRCP controller
- *   lcd.h/.c          HD44780 / PCF8574 LCD driver
- *   display.h/.c      what text goes on the LCD
+ *   lcd.h/.c          LCD driver, what text goes on it, UTF-8 -> ASCII song title
  *   buttons.h/.c      debounced buttons
  *   led_matrix.h/.c   WS2812 matrix via PIO + DMA
  *   spectrum.h/.c     FFT of the playing audio -> bars on the LED matrix
+ *   wifi.h/.c         joins the Wi-Fi network without blocking (core 1)
+ *   webserver.h/.c    web page + /status, /mode, /pixels routes (lwIP IRQ)
+ *   event_log.h/.c    printf that is safe from interrupts; the main loop prints it
  *
  * Each lives in its own folder, ../Components/<name>/ (config.h is in ../Components/config/),
  * so every project uses the same copy.
@@ -61,61 +62,36 @@
 #include "audio.h"
 #include "bt_speaker.h"
 #include "lcd.h"
-#include "display.h"
 #include "buttons.h"
 #include "led_matrix.h"
 #include "spectrum.h"
+#include "wifi.h"
 #include "webserver.h"
+#include "event_log.h"
 
-void webserver_core1(){
-    uint32_t pico_ip = 0;
-    uint32_t ip_print = 0;
+/* Core 1: joins Wi-Fi, then starts the web server. The Demo keeps running
+ * (Bluetooth, LCD, LEDs) if either fails; the log says why. */
+static void webserver_core1(void) {
+    wifi_start(WIFI_SSID, WIFI_PASSWORD);           /* CYW43 was initialized by core 0 */
 
-    // Connecting to Wi-Fi (CYW43 was initialized above).
-    cyw43_arch_enable_sta_mode();
-    bool wifi_failed_reported = cyw43_arch_wifi_connect_async(WIFI_SSID, WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK) != 0;
-    //cyw43_arch_wifi_connect_async(WIFI_SSID, NULL, CYW43_AUTH_OPEN) != 0;
-    if (wifi_failed_reported) {
-        printf("Failed to start Wi-Fi connection; continuing without the web server\n");
-    }
-    bool web_server_started = false;
-
-    while(true){
-        if (!web_server_started && !wifi_failed_reported) {
-            int wifi_status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
-            if (wifi_status == CYW43_LINK_UP) {
-                printf("connection successful\n");
-                //printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
-                cyw43_arch_lwip_begin();
-                pico_ip = ip4_addr_get_u32(netif_ip4_addr(netif_default));
-                wifi_ip = pico_ip;              /* shown on the LCD when there is no song title */
-                struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
-                tcp_bind(pcb, IP_ANY_TYPE, 80);
-                pcb = tcp_listen_with_backlog(pcb, 4);
-                tcp_accept(pcb, accept_cb);
-                cyw43_arch_lwip_end();
-                web_server_started = true;
-            } else if (wifi_status == CYW43_LINK_FAIL ||
-                       wifi_status == CYW43_LINK_BADAUTH) {
-                printf("Wi-Fi connection failed; continuing without the web server\n");
-                wifi_failed_reported = true;
-            }
-        }
-
-        // if( web_server_started && ip_print < 1000000) {
-        //     ip_print++;
-        //     printf("[STATS] IP: %d.%d.%d.%d\n",
-        //         (pico_ip >> 0) & 0xFF,
-        //         (pico_ip >> 8) & 0xFF,
-        //         (pico_ip >> 16) & 0xFF,
-        //         (pico_ip >> 24) & 0xFF);
-        // }
-
+    while (wifi_poll() == WIFI_CONNECTING) {
         /* Nothing time-critical here: lwIP runs in core 0's background IRQ.
          * Sleeping keeps core 1 from hammering the shared async-context lock. */
         sleep_ms(100);
     }
 
+    /* Tried once: webserver_start() only fails if lwIP is out of memory,
+     * which a retry won't fix */
+    if (wifi_poll() == WIFI_CONNECTED && webserver_start()) {
+        wifi_ip = wifi_ip_address();    /* shown on the LCD when there is no song title */
+    } else {
+        event_log("[WIFI] Continuing without the web server\n");
+    }
+
+    /* Done: core 1 is free for other work from here (see TODO.md) */
+    while (true) {
+        sleep_ms(1000);
+    }
 }
 
 int main(void) {
@@ -145,45 +121,63 @@ int main(void) {
 
     multicore_launch_core1(webserver_core1);  /* core 1 runs the web server */
 
-    // bool led_mode_pending = true;     /* show mode 1 at startup too */
+    /* Draw the current mode's first frame (true at startup, so mode 1 shows right away) */
+    bool led_mode_pending = true;
     absolute_time_t next_led_refresh = get_absolute_time();
 
     absolute_time_t next_display = get_absolute_time();
-#if DEBUG
-    absolute_time_t next_stats   = make_timeout_time_ms(5000);
-    uint32_t loop_start, current_run, average_case = 0;
-    uint32_t worst_case = 0, iteration = 0, wc_iteration = 0, average_iteration = 0;
+#if APP_DEBUG_STATS
+    /* Audio queued in the I2S buffers (~46 ms with 8 x 256 frames at 44.1 kHz).
+     * A loop pass longer than this lets the speakers run dry. */
+    #define I2S_QUEUE_US ((uint32_t)(NUM_I2S_BUFFERS * SAMPLES_PER_BUFFER * 1000000ull / SAMPLE_RATE))
+    /* Running average weight: each pass moves the average 1/2^AVG_SHIFT of the way */
+    #define AVG_SHIFT 6
+
+    absolute_time_t next_stats = make_timeout_time_ms(5000);
+    uint32_t loop_start, current_run;
+    uint32_t worst_case = 0, wc_iteration = 0;
+    uint32_t iteration = 0;      /* only a label for the printouts; wrapping is harmless */
+    uint32_t average_scaled = 0; /* running average in us, times 2^AVG_SHIFT (keeps the fraction) */
 #endif
 
     while (true) { 
-#if DEBUG
+#if APP_DEBUG_STATS
         loop_start = time_us_32();
 #endif
         pump_audio(pool);           /* feed decoded audio to the speakers */
+        event_log_flush();          /* print one message logged from an interrupt, if any */
 
         /* Buttons and LED Matrix */
         /* Mode: short press (on release) = next mode, long press = play / pause */
         button_event_t mode_evt = button_poll(&btn_mode);
         if (mode_evt == BUTTON_SHORT) {
-            mode = (mode % NUM_MODES) + 1;          /* 1 -> 2 -> 3 -> 1 */
-            printf("[BTN] Mode %d\n", mode);
-            led_mode_pending = true;
+            int next = app_state_request_next_mode();     /* 1 -> 2 -> 3 -> 1 */
+            printf("[BTN] Mode %d\n", next);
         } else if (mode_evt == BUTTON_LONG) {
             printf("[BTN] Mode long press: play/pause\n");
             bluetooth_toggle_play_pause();
         }
 
+        /* Apply a mode change asked for by the button or the web page. This is the
+         * only place `mode` is written, so it can't change under us mid-pass. */
+        int requested_mode = app_state_take_mode_request();
+        if (requested_mode) {
+            mode = requested_mode;
+            led_mode_pending = true;    /* redraw even if it is the same mode (new canvas) */
+        }
+        const int current_mode = mode;
+
         /* Draw the mode's frame: retried every loop until the DMA accepts it,
          * and resent regularly in the static modes so a lost frame fixes itself */
-        bool led_refresh = mode != MODE_SPECTRUM && time_reached(next_led_refresh);
+        bool led_refresh = current_mode != MODE_SPECTRUM && time_reached(next_led_refresh);
         if (led_mode_pending || led_refresh) {
-            if (set_led_mode((led_mode)(mode - 1))) {               /* pixel_art, rainbow, fourier */
+            if (set_led_mode((led_mode)(current_mode - 1))) {       /* pixel_art, rainbow, fourier */
                 led_mode_pending = false;
                 next_led_refresh = make_timeout_time_ms(LED_REFRESH_MS);
             }
         }
 
-        if (mode == MODE_SPECTRUM) {
+        if (current_mode == MODE_SPECTRUM) {
             spectrum_update();   
         }
 
@@ -215,17 +209,15 @@ int main(void) {
             update_display();
         }
 
-#if DEBUG
+#if APP_DEBUG_STATS
         /* Serial stats */
         if (time_reached(next_stats)) {
             next_stats = make_timeout_time_ms(5000);
             audio_print_stats();
             led_print_stats();
-            printf("[STATS] loop worst case %u ms (iteration %u)\n", worst_case / 1000, wc_iteration);
-            printf("[STATS] loop average case %u ms (iteration %u)\n", average_case / 1000, average_iteration);
-            //printf("[STATS] loop current case %u ms (iteration %u)\n", current_run / 1000, iteration);
-            //I2S buffer holds 4, 256 samples each = 4 * 256 * 4 bytes = 4 KB, so the loop must run faster than 4 KB / (44100 samples/sec * 4 bytes/sample) = 23 ms
-            // 46ms now
+            printf("[STATS] loop worst case %lu us (iteration %lu), average %lu us, limit %lu us\n",
+                   (unsigned long)worst_case, (unsigned long)wc_iteration,
+                   (unsigned long)(average_scaled >> AVG_SHIFT), (unsigned long)I2S_QUEUE_US);
         }
 
         /* Measure the time it takes to run the loop */
@@ -235,12 +227,14 @@ int main(void) {
             wc_iteration = iteration;
         }
 
-        if(current_run > 23000) {
-            printf("[STATS] loop current case %u ms (iteration %u) exceeds 23 ms\n", current_run / 1000, iteration);
+        if (current_run > I2S_QUEUE_US) {
+            printf("[STATS] loop pass took %lu us (iteration %lu), longer than the %lu us of queued audio\n",
+                   (unsigned long)current_run, (unsigned long)iteration, (unsigned long)I2S_QUEUE_US);
         }
 
-        average_case = (uint32_t)(((uint64_t)average_case * average_iteration + current_run) / (average_iteration + 1));
-        average_iteration++;
+        /* Exponential running average: no counter to overflow and no division.
+         * Signed so the step can be negative when this pass was faster than average. */
+        average_scaled += (int32_t)current_run - (int32_t)(average_scaled >> AVG_SHIFT);
         iteration++;
 #endif
     }

@@ -58,9 +58,7 @@ Linking a component also brings in its `.c` file, the include path of its folder
 | `app_state.h/.c` | State shared between components: mode, volume, Bluetooth connection status, song title |
 | `audio.h/.c` | PCM ring buffer, SBC decoding and I2S output to the MAX98357A amps, including volume scaling |
 | `bt_speaker.h/.c` | Bluetooth A2DP sink (receives audio) and AVRCP controller (reads the song title), plus pairing |
-| `song_title.h/.c` | Converts the UTF-8 song title from AVRCP to plain ASCII the LCD can show |
-| `lcd.h/.c` | Low-level driver for the 16x2 LCD behind the PCF8574 I2C backpack |
-| `display.h/.c` | Decides what each LCD line shows (mode, volume, song title with scrolling) |
+| `lcd.h/.c` | Everything for the 16x2 LCD: the driver for the PCF8574 I2C backpack, what each line shows (mode, volume, song title with scrolling), and converting the UTF-8 song title from AVRCP to plain ASCII the LCD can show |
 | `buttons.h/.c` | Debounced Vol+, Vol- and Mode buttons |
 | `led_matrix.h/.c` | 16x16 WS2812 LED matrix driven by PIO + DMA: solid fills and per-pixel drawing |
 | `spectrum.h/.c` | Audio spectrum visualizer: FFT of the audio going to the speakers -> 16 bars on the LED matrix (Mode 3) |
@@ -75,3 +73,11 @@ The Pico SDK only builds files listed in CMake: new `.c` files in `Components/<c
 
 ### Final Script (TODO)
 - This will be the adapted from the demo script, cleaned and organized for the final product.
+
+## Known Limitations
+- **Anyone on the same Wi-Fi network can control the speaker.** The web page has no password: anyone who can reach the Pico's IP address can change the LED mode and draw on the matrix. Requests from *other websites* are refused (actions must be `POST`, and a `POST` whose `Origin` doesn't match the Pico is rejected with `403`), but a person on the network can still use the page or send requests directly. The connection is plain HTTP, so it is not encrypted either.
+- **Anyone nearby can pair over Bluetooth while the speaker is discoverable.** Pairing uses "Just Works" (no confirmation) or the fixed PIN `0000`, because the speaker has no screen or keypad to confirm a code. The speaker stops being discoverable once a device is connected and becomes discoverable again when it disconnects.
+- **Limited simultaneous web connections.** lwIP holds a few TCP connections at once (`MEMP_NUM_TCP_PCB`, 5 by default). Connections that stay idle are dropped after about 4 seconds so they can't use up the slots, but a flood of active requests can still make the page slow to load.
+
+## AI use Statement
+- AI tools were used to

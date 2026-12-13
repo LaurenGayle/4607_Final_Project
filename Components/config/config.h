@@ -6,7 +6,7 @@
 
 #include <stdbool.h>
 // Enable serial statistics and loop timing diagnostics
-#define DEBUG 1
+#define APP_DEBUG_STATS 1
 
 // LCD screen
 #define LCD_I2C          i2c0
@@ -80,8 +80,6 @@
 #define PREBUFFER_FRAMES   (RING_FRAMES / 2)   /* level to reach before playback starts */
 #define DRIFT_HIGH_FRAMES  (RING_FRAMES * 3 / 4)
 #define DRIFT_LOW_FRAMES   (RING_FRAMES / 4)
-
-extern bool led_mode_pending;     /* show mode 1 at startup too */
 
 #endif /* DEMO_CONFIG_H */
 

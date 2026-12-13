@@ -1,21 +1,340 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pico Control</title>
-<button onclick="call('/status')">Refresh</button>
-<button onclick="call('/led/on')">LED on</button>
-<button onclick="call('/led/off')">LED off</button>
-<button onclick="call('/mode')">Change mode</button>
-<pre id="out"></pre>
+<style>
+  :root {
+    --bg: #12141a; --panel: #1c1f28; --line: #2c303c;
+    --text: #e8eaf0; --muted: #8a90a0; --accent: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+  }
+  h1 { margin: 0; font-size: 1.3rem; font-weight: 600; }
+  h2 { margin: 0 0 10px; font-size: .8rem; font-weight: 600; color: var(--muted);
+       text-transform: uppercase; letter-spacing: .08em; }
+  .panel { width: 100%; max-width: 520px; background: var(--panel);
+           border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    background: #262a35; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #303544; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+
+  #grid {
+    display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px;
+    width: 100%; aspect-ratio: 1; padding: 6px; background: #000;
+    border-radius: 8px; touch-action: none; user-select: none; cursor: crosshair;
+  }
+  #grid div { border-radius: 2px; background: #000; outline: 1px solid #1a1a1a; }
+  #grid div:hover { outline: 2px solid #fff; outline-offset: -1px; }
+  /* Pixels someone else just changed glow briefly */
+  #grid div.remote { animation: remote 1.2s ease-out; }
+  @keyframes remote { from { box-shadow: 0 0 0 2px #fff, 0 0 10px 2px #fff; } to { box-shadow: none; } }
+
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatch { width: 30px; height: 30px; padding: 0; border-radius: 50%;
+            border: 2px solid var(--line); }
+  .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
+  input[type=color] { width: 44px; height: 34px; padding: 0; border: none;
+                      background: none; cursor: pointer; }
+  #hex { font-family: ui-monospace, monospace; color: var(--muted); }
+
+  #sync { font-size: .85rem; color: var(--muted); }
+  #sync.busy { color: #facc15; }
+  #sync.err { color: #f87171; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .mode {
+    display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 600;
+    background: #262a35; border: 1px solid var(--line);
+  }
+  .mode.m1 { color: var(--accent); border-color: var(--accent); }
+  .mode.m2 { border-color: transparent; color: #12141a;
+             background: linear-gradient(90deg,#f87171,#facc15,#4ade80,#38bdf8,#a78bfa); }
+  .mode.m3 { color: #38bdf8; border-color: #38bdf8; }
+  .mode.off { color: var(--muted); }
+
+  /* Now playing */
+  #title { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+  #title.none { color: var(--muted); font-weight: 400; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem;
+           font-weight: 600; border: 1px solid var(--line); color: var(--muted); }
+  .badge.playing { color: var(--accent); border-color: var(--accent); }
+  .badge.paused  { color: #facc15; border-color: #facc15; }
+  .vol { display: flex; gap: 3px; flex: 1; min-width: 120px; max-width: 260px; }
+  .vol div { flex: 1; height: 10px; border-radius: 2px; background: #262a35; }
+  .vol div.on { background: var(--accent); }
+</style>
+</head>
+<body>
+<h1>Pico LED Matrix</h1>
+
+<div class="panel">
+  <h2>Now playing</h2>
+  <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+    <div id="title" class="none">...</div>
+    <span id="playState" class="badge">...</span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <span class="muted">Volume</span>
+    <div class="vol" id="volBar"></div>
+    <span id="volText" class="muted"></span>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Matrix mode</h2>
+  <div class="row" style="justify-content:space-between">
+    <div class="row">
+      <span id="mode" class="mode">...</span>
+      <span id="modeNum" class="muted"></span>
+    </div>
+    <button onclick="changeMode()">Next mode</button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Color</h2>
+  <div class="row">
+    <input type="color" id="picker" value="#ff0000" aria-label="Custom color">
+    <span id="hex">#ff0000</span>
+  </div>
+  <div class="swatches" id="swatches" style="margin-top:10px"></div>
+</div>
+
+<div class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <div class="row" id="tools">
+      <button data-tool="draw" class="on">Draw</button>
+      <button data-tool="erase">Erase</button>
+      <button data-tool="pick">Pick color</button>
+    </div>
+    <span id="sync">Loading...</span>
+  </div>
+  <div id="grid"></div>
+  <div class="row" style="margin-top:10px">
+    <button onclick="fillAll(color)">Fill all</button>
+    <button onclick="fillAll('#000000')">Clear</button>
+    <button onclick="resetCanvas()">Reset to creeper</button>
+  </div>
+</div>
+
+
 <script>
 // This page is served by the Pico, so requests go back to the same address.
-async function call(path) {
+const N = 16, BATCH = 64;   // BATCH must match PIXELS_PER_REQUEST in webserver.c
+const PALETTE = ['#ff0000','#ff5000','#ffc800','#00ff00','#00ffff','#0000ff',
+                 '#8c00ff','#ff0078','#ffffff','#000000'];
+const grid = document.getElementById('grid');
+const pixels = new Array(N * N).fill('#000000');   // index = row * 16 + col, row 0 = top
+const cells = [];
+let color = '#ff0000', tool = 'draw';
+
+// ---- Grid ----
+for (let i = 0; i < N * N; i++) {
+  const d = document.createElement('div');
+  d.dataset.i = i;
+  grid.appendChild(d);
+  cells.push(d);
+}
+function setLocal(i, c) { pixels[i] = c; cells[i].style.background = c; }
+
+let painting = false;
+function paintAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el || el.parentNode !== grid) return;
+  const i = +el.dataset.i;
+  if (tool === 'pick') { setColor(pixels[i]); setTool('draw'); painting = false; return; }
+  const c = tool === 'erase' ? '#000000' : color;
+  if (pixels[i] !== c) { setLocal(i, c); queue(i); }
+}
+grid.addEventListener('pointerdown', e => { painting = true; paintAt(e.clientX, e.clientY); });
+grid.addEventListener('pointermove', e => { if (painting) paintAt(e.clientX, e.clientY); });
+addEventListener('pointerup', () => painting = false);
+addEventListener('pointercancel', () => painting = false);
+
+// ---- Color and tools ----
+const swatchBox = document.getElementById('swatches');
+for (const c of PALETTE) {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.style.background = c; b.dataset.c = c; b.title = c;
+  b.onclick = () => setColor(c);
+  swatchBox.appendChild(b);
+}
+function setColor(c) {
+  color = c;
+  document.getElementById('picker').value = c;
+  document.getElementById('hex').textContent = c;
+  for (const s of swatchBox.children) s.classList.toggle('on', s.dataset.c === c);
+  if (tool === 'erase') setTool('draw');
+}
+document.getElementById('picker').addEventListener('input', e => setColor(e.target.value));
+function setTool(t) {
+  tool = t;
+  for (const b of document.querySelectorAll('#tools button')) b.classList.toggle('on', b.dataset.tool === t);
+}
+for (const b of document.querySelectorAll('#tools button')) b.onclick = () => setTool(b.dataset.tool);
+setColor(color);
+
+// ---- Syncing with the Pico (and with everyone else drawing) ----
+// The Pico counts canvas changes in a version number. `known` is the version this
+// page is showing. Our own edits move it up by one per request; if it moves more,
+// someone else drew too, so the page fetches the canvas again.
+//
+// All canvas requests go through pump(), one at a time, so a refetch never
+// overlaps a send. Pixels painted here and not yet sent wait in `dirty`, and a
+// refetch never overwrites them. Up to BATCH are sent per request, so a fast
+// drag becomes a few requests instead of one per pixel.
+const dirty = new Set();
+let busy = false, stale = true, wantReset = false, known = -1;
+const syncEl = document.getElementById('sync');
+function status(text, cls) { syncEl.textContent = text; syncEl.className = cls || ''; }
+
+// GET for reading; actions (anything that changes the speaker) must be POST:
+// the Pico refuses them as GET, and refuses POSTs from other websites.
+async function getJson(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function postJson(path, body) {
+  const r = await fetch(path, { method: 'POST', body: body || '' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+async function pump() {
+  if (busy) return;
+  busy = true;
   try {
-    const r = await fetch(path);
-    document.getElementById('out').textContent = JSON.stringify(await r.json(), null, 2);
+    if (wantReset) {
+      wantReset = false;
+      dirty.clear();
+      applyCanvas(await postJson('/pixels/reset'), false);
+    } else if (dirty.size) {
+      const batch = [...dirty].slice(0, BATCH);
+      batch.forEach(i => dirty.delete(i));
+      status('Sending ' + (batch.length + dirty.size) + ' pixel(s)...', 'busy');
+      const p = batch.map(i => i.toString(16).padStart(2, '0') + pixels[i].slice(1)).join('');
+      try {
+        const d = await postJson('/pixels/set', p);   // body: "IIRRGGBB" per pixel
+        if (d.version !== known + 1) stale = true;   // someone else drew in between
+        known = d.version;
+        showMode(1);   // painting switches the matrix to pixel art
+      } catch (e) {
+        for (const i of batch) dirty.add(i);   // try those pixels again
+        throw e;
+      }
+    } else if (stale) {
+      applyCanvas(await getJson('/pixels'), true);
+    }
+    busy = false;
+    if (dirty.size || stale || wantReset) pump();
+    else status('Synced');
   } catch (e) {
-    document.getElementById('out').textContent = 'Error: ' + e;
+    busy = false;
+    status('Could not reach the Pico, retrying...', 'err');
+    setTimeout(pump, 1000);
   }
 }
-call('/status');
+
+// Shows a canvas from the Pico. Pixels still waiting to be sent from this page
+// keep their color; `highlight` flashes the pixels someone else changed.
+function applyCanvas(d, highlight) {
+  for (let i = 0; i < N * N; i++) {
+    if (dirty.has(i)) continue;
+    const c = '#' + d.pixels.substr(i * 6, 6);
+    if (pixels[i] === c) continue;
+    setLocal(i, c);
+    if (highlight && known >= 0) flash(cells[i]);
+  }
+  known = d.version;
+  stale = false;
+  showMode(d.mode);
+}
+function flash(el) {
+  el.classList.remove('remote');
+  void el.offsetWidth;   // restart the animation if it is already running
+  el.classList.add('remote');
+}
+
+function queue(i) { dirty.add(i); pump(); }
+function fillAll(c) {
+  for (let i = 0; i < N * N; i++) if (pixels[i] !== c) { setLocal(i, c); dirty.add(i); }
+  pump();
+}
+function resetCanvas() { wantReset = true; pump(); }
+pump();   // first load
+
+// ---- Matrix mode ----
+// Mode numbers match the firmware: 1 = pixel art, 2 = rainbow, 3 = spectrum
+const MODES = { 1: 'Pixel art', 2: 'Rainbow', 3: 'Spectrum' };
+const NUM_MODES = 3;
+function showMode(m) {
+  const el = document.getElementById('mode');
+  el.textContent = MODES[m] || 'Unknown';
+  el.className = 'mode m' + m;
+  document.getElementById('modeNum').textContent = 'Mode ' + m + ' of ' + NUM_MODES;
+}
+// /status (and /mode) reply with the mode and the canvas version, so one small
+// request every second catches both the Mode button on the device and other
+// people's drawing.
+// ---- Now playing ----
+// Title, play state and volume from /status. textContent (never innerHTML),
+// so a song title can't inject anything into the page.
+function showNowPlaying(d) {
+  const title = document.getElementById('title');
+  const state = document.getElementById('playState');
+  if (!d) {                                   // Pico unreachable
+    title.textContent = 'Pico offline'; title.className = 'none';
+    state.textContent = 'Offline'; state.className = 'badge';
+    showVolume(0, 0);
+    return;
+  }
+  if (!d.bt_connected) {
+    title.textContent = 'No device connected'; title.className = 'none';
+    state.textContent = 'Waiting for Bluetooth'; state.className = 'badge';
+  } else {
+    title.textContent = d.title || 'Unknown song';
+    title.className = d.title ? '' : 'none';
+    state.textContent = d.playing ? 'Playing' : 'Paused';
+    state.className = 'badge ' + (d.playing ? 'playing' : 'paused');
+  }
+  showVolume(d.volume, d.volume_max);
+}
+
+function showVolume(v, max) {
+  const bar = document.getElementById('volBar');
+  if (bar.children.length !== max) {          // build once (and if VOLUME_MAX changes)
+    bar.replaceChildren(...Array.from({ length: max }, () => document.createElement('div')));
+  }
+  [...bar.children].forEach((cell, i) => cell.classList.toggle('on', i < v));
+  document.getElementById('volText').textContent = max ? v + ' / ' + max : '';
+}
+
+async function getStatus(path, post) {
+  try {
+    const d = post ? await postJson(path) : await getJson(path);
+    showMode(d.mode);
+    showNowPlaying(d);
+    if (d.version !== known && !busy) { stale = true; pump(); }
+  } catch (e) {
+    const el = document.getElementById('mode');
+    el.textContent = 'Offline'; el.className = 'mode off';
+    document.getElementById('modeNum').textContent = '';
+    showNowPlaying(null);
+  }
+}
+function changeMode() { getStatus('/mode', true); }
+setInterval(() => { if (!document.hidden && !busy) getStatus('/status'); }, 1000);
+getStatus('/status');   // fill in the now-playing panel right away
 </script>
+</body>
+</html>

@@ -19,6 +19,15 @@
 # for example), so a project never has to list them all.
 #
 # components_audio needs Pico Extras imported before project() (see Demo_Scripts).
+#
+# Wireless chip (CYW43): components_bt_speaker, components_wifi and components_webserver link only the
+# base pico_cyw43_arch library. Each APP chooses the variant, which decides whether
+# lwIP is built and how the wireless stacks run, e.g.
+#     Bluetooth + web server:  pico_cyw43_arch_lwip_threadsafe_background  (sets CYW43_LWIP=1)
+#     Bluetooth only:          pico_cyw43_arch_none                        (no lwIP)
+# Link exactly one variant. (A plain pico_cyw43_arch_threadsafe_background won't build
+# without lwIP: the driver defaults CYW43_LWIP to 1.) The BTstack code assumes a
+# background variant; with a *_poll variant the app must call cyw43_arch_poll().
 
 if (TARGET components_config)
     return()   # already included
@@ -26,14 +35,20 @@ endif()
 
 set(COMPONENTS_DIR ${CMAKE_CURRENT_LIST_DIR})
 
-# config.h (pins, timings, sizes), btstack_config.h and lwipopts.h - headers only
+# config.h (pins, timings, sizes), btstack_config.h, lwipopts.h and wifi_secrets.h - headers only
 add_library(components_config INTERFACE)
 target_include_directories(components_config INTERFACE ${COMPONENTS_DIR}/config)
 
 add_library(components_app_state INTERFACE)
 target_sources(components_app_state INTERFACE ${COMPONENTS_DIR}/app_state/app_state.c)
 target_include_directories(components_app_state INTERFACE ${COMPONENTS_DIR}/app_state)
-target_link_libraries(components_app_state INTERFACE components_config pico_stdlib)
+target_link_libraries(components_app_state INTERFACE components_config pico_stdlib pico_sync)
+
+# printf that is safe from interrupts (BTstack / lwIP callbacks); the main loop prints it
+add_library(components_event_log INTERFACE)
+target_sources(components_event_log INTERFACE ${COMPONENTS_DIR}/event_log/event_log.c)
+target_include_directories(components_event_log INTERFACE ${COMPONENTS_DIR}/event_log)
+target_link_libraries(components_event_log INTERFACE pico_stdlib pico_sync)
 
 add_library(components_buttons INTERFACE)
 target_sources(components_buttons INTERFACE ${COMPONENTS_DIR}/buttons/buttons.c)
@@ -48,22 +63,15 @@ target_sources(components_led_matrix INTERFACE ${COMPONENTS_DIR}/led_matrix/led_
 target_include_directories(components_led_matrix INTERFACE
         ${COMPONENTS_DIR}/led_matrix
         ${COMPONENTS_DIR}/spectrum)
-target_link_libraries(components_led_matrix INTERFACE components_config pico_stdlib hardware_pio hardware_dma)
+# app_state holds pixel_canvas, the picture mode 1 draws (painted from the web page)
+target_link_libraries(components_led_matrix INTERFACE components_config components_app_state pico_stdlib hardware_pio hardware_dma)
 
+# LCD driver, what each line shows (mode, volume, scrolling song title) and the
+# UTF-8 -> ASCII song title conversion
 add_library(components_lcd INTERFACE)
 target_sources(components_lcd INTERFACE ${COMPONENTS_DIR}/lcd/lcd.c)
 target_include_directories(components_lcd INTERFACE ${COMPONENTS_DIR}/lcd)
-target_link_libraries(components_lcd INTERFACE components_config pico_stdlib hardware_i2c)
-
-add_library(components_display INTERFACE)
-target_sources(components_display INTERFACE ${COMPONENTS_DIR}/display/display.c)
-target_include_directories(components_display INTERFACE ${COMPONENTS_DIR}/display)
-target_link_libraries(components_display INTERFACE components_lcd components_app_state)
-
-add_library(components_song_title INTERFACE)
-target_sources(components_song_title INTERFACE ${COMPONENTS_DIR}/song_title/song_title.c)
-target_include_directories(components_song_title INTERFACE ${COMPONENTS_DIR}/song_title)
-target_link_libraries(components_song_title INTERFACE components_app_state)
+target_link_libraries(components_lcd INTERFACE components_config components_app_state components_event_log pico_stdlib hardware_i2c)
 
 # Audio spectrum (FFT -> 16 bars) and the LED matrix visualizer that draws it
 add_library(components_spectrum INTERFACE)
@@ -86,12 +94,23 @@ target_sources(components_bt_speaker INTERFACE ${COMPONENTS_DIR}/bt_speaker/bt_s
 target_include_directories(components_bt_speaker INTERFACE ${COMPONENTS_DIR}/bt_speaker)
 target_link_libraries(components_bt_speaker INTERFACE
         components_audio
-        components_song_title
-        pico_cyw43_arch_lwip_threadsafe_background
+        components_lcd
+        components_event_log
+        pico_cyw43_arch        # base only: the app picks the variant (see the note at the top)
         pico_btstack_cyw43
         pico_btstack_classic)
 
-# webserver.c changes mode / led_mode_pending (defined in app_state.c)
+# Joins a Wi-Fi network without blocking. Needs an lwIP arch variant in the app (wifi.c checks).
+add_library(components_wifi INTERFACE)
+target_sources(components_wifi INTERFACE ${COMPONENTS_DIR}/wifi/wifi.c)
+target_include_directories(components_wifi INTERFACE ${COMPONENTS_DIR}/wifi)
+target_link_libraries(components_wifi INTERFACE
+        components_config      # wifi_secrets.h (git-ignored; template: wifi_secrets.example.h)
+        components_event_log
+        pico_stdlib
+        pico_cyw43_arch)       # base only: the app picks the variant
+
+# webserver.c requests mode changes and paints the canvas (app_state.c)
 add_library(components_webserver INTERFACE)
 target_sources(components_webserver INTERFACE ${COMPONENTS_DIR}/webserver/webserver.c)
 target_include_directories(components_webserver INTERFACE
@@ -114,4 +133,5 @@ configure_file(${CMAKE_BINARY_DIR}/generated/index_html.h.tmp
 target_link_libraries(components_webserver INTERFACE
         components_config
         components_app_state
-        pico_cyw43_arch_lwip_threadsafe_background)
+        components_event_log
+        pico_cyw43_arch)       # base only; needs an lwIP variant in the app (webserver.c checks)

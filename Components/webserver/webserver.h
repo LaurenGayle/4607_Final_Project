@@ -1,21 +1,17 @@
-#include <stdio.h>
-#include <string.h>
-#include "config.h"
-#include "app_state.h"
-#include "pico/stdlib.h"
-#include "pico/cyw43_arch.h"
-#include "lwip/tcp.h"
+/*
+ * Web server: serves the control page (frontend/index.html) and the
+ * /status, /mode and /pixels routes on port 80.
+ *
+ * Needs an lwIP CYW43 arch library in the app (pico_cyw43_arch_lwip_*).
+ */
+#ifndef DEMO_WEBSERVER_H
+#define DEMO_WEBSERVER_H
 
-<<<<<<< HEAD:Components/webserver/webserver.h
-#define WIFI_SSID "Phrog Phone"
-#define WIFI_PASSWORD "pico-password"
-=======
-#define WIFI_SSID "" // add when connecting to wifi
-#define WIFI_PASSWORD "" // add when connecting to wifi.
->>>>>>> origin/rainbow_wave:Shared/webserver.h
+#include <stdbool.h>
 
-static bool led_on = false;
+/* Starts listening for HTTP connections. Call once, after the Wi-Fi link is up,
+ * from thread context (not from an lwIP callback): it takes the lwIP lock itself.
+ * Returns false if lwIP ran out of memory or the port is taken (logged with event_log). */
+bool webserver_start(void);
 
-static err_t recv_cb(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err);
-
-err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err);
+#endif /* DEMO_WEBSERVER_H */

@@ -160,7 +160,7 @@ void pump_audio(struct audio_buffer_pool *pool) {
      * doesn't cause another gap. */
     if (buffers_taken >= NUM_I2S_BUFFERS) {
         stat_i2s_starved++;
-#if DEBUG
+#if APP_DEBUG_STATS
         printf("[AUDIO] I2S buffers ran empty (%lu times)\n", (unsigned long)stat_i2s_starved);
 #endif
     }

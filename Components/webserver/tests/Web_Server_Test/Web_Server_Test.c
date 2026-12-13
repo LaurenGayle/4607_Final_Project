@@ -4,8 +4,8 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 
-#define WIFI_SSID "iPhone (38)"
-#define WIFI_PASSWORD "cerealguy2"
+/* WIFI_SSID / WIFI_PASSWORD: Components/config/wifi_secrets.h (git-ignored; template: wifi_secrets.example.h) */
+#include "wifi_secrets.h"
 
 static bool led_on = false;
 

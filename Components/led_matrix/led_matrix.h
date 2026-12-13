@@ -9,16 +9,9 @@
 
 typedef struct { const char *name; uint8_t r, g, b; } color_t;
 
-#define NUM_LED_COLORS 8
-extern const color_t led_colors[NUM_LED_COLORS];
-
 /* Claims a free PIO state machine and a DMA channel for the matrix.
  * Call after audio_init() so I2S gets its fixed PIO/DMA first. */
 void led_init(void);
-
-/* Sets every LED to one color. Returns false (nothing changes) if the previous
- * frame is still being sent. */
-bool led_fill(const color_t *color);
 
 /* Drawing: set pixels in a back buffer, then led_show() sends it.
  * x = 0..LED_WIDTH-1 (left to right), y = 0..LED_HEIGHT-1 (bottom to top).

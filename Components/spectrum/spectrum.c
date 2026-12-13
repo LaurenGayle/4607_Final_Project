@@ -172,6 +172,7 @@ static void compute_bars(void) {
             sum += fft_re[k] * fft_re[k] + fft_im[k] * fft_im[k];
         }
         int bins = band_start[b + 1] - band_start[b];
+        if (bins == 0) bins = 1;
         float power = sum * power_scale / bins * band_gain[b];
         level_db[b] = 10.0f * log10f(power + 1e-12f);
         if (level_db[b] > loudest_db) loudest_db = level_db[b];

@@ -2,17 +2,15 @@
  * LED matrix (WS2812, driven by PIO + DMA).
  */
 #include <stdio.h>
-#include <math.h>
 #include "pico/stdlib.h"
 #include "hardware/pio.h"
 #include "hardware/dma.h"
 #include "hardware/clocks.h"
 #include "config.h"
 #include "led_matrix.h"
+#include "app_state.h"
 #include "spectrum.h"
 
-#define SWEEP_SEC 6
-#define KICKS_PER_SEC 2
 #define RAINBOW_PERIOD_MS 3000   /* time for the rainbow to scroll one full cycle */
 
 /* WS2812 PIO program (same as the pico-examples ws2812.pio, pre-assembled)
@@ -65,38 +63,19 @@ static inline int led_index(int x, int y) {
     return strip * len + pos;
 }
 
-/* Creeper face, drawn as an 8x8 sprite scaled 2x to fill the 16x16 matrix.
- * Rows are listed top to bottom as you look at the matrix.
- *   'G' = light green, 'g' = dark green (skin texture), 'B' = black (eyes/mouth) */
-static const char creeper_face[8][9] = {
-    "GgGGgGGg",
-    "gGGgGGgG",
-    "GBBGgBBG",
-    "gBBgGBBg",
-    "GgGBBGgG",
-    "gGBBBBGg",
-    "GgBBBBgG",
-    "gGBGgBGg",
-};
-
+/* Draws pixel_canvas (app_state.c): the creeper face by default, or whatever was
+ * painted on the web page. Canvas row 0 is the top of the matrix and y = 0 is
+ * the bottom, so the row index is flipped. */
 bool led_mode_pixel_art(void) {
-    led_clear();
-    for (int row = 0; row < 8; row++) {
-        for (int col = 0; col < 8; col++) {
-            uint8_t r, g, b;
-            switch (creeper_face[row][col]) {
-                case 'G': r = 60; g = 220; b = 60; break;  /* light green */
-                case 'g': r = 0;  g = 110; b = 0;  break;  /* dark green  */
-                default:  r = 0;  g = 0;   b = 0;  break;  /* black       */
-            }
-            /* Each sprite cell covers a 2x2 block. Row 0 is the top of the
-             * matrix, and y = 0 is the bottom, so flip the row index. */
-            int x0 = col * 2;
-            int y0 = 15 - row * 2;
-            led_set_pixel(x0,     y0,     r, g, b);
-            led_set_pixel(x0 + 1, y0,     r, g, b);
-            led_set_pixel(x0,     y0 - 1, r, g, b);
-            led_set_pixel(x0 + 1, y0 - 1, r, g, b);
+    /* The web server paints the canvas from an IRQ: draw from a consistent copy,
+     * so a frame never shows half of an edit */
+    static uint8_t canvas[LED_HEIGHT][LED_WIDTH][3];
+    pixel_canvas_copy(canvas);
+
+    for (int row = 0; row < LED_HEIGHT; row++) {
+        for (int col = 0; col < LED_WIDTH; col++) {
+            const uint8_t *px = canvas[row][col];
+            led_set_pixel(col, LED_HEIGHT - 1 - row, px[0], px[1], px[2]);
         }
     }
     return led_show();
@@ -149,20 +128,10 @@ bool set_led_mode(led_mode mode) {
     }
 }
 
-
-const color_t led_colors[NUM_LED_COLORS] = {
-    { "Red",    255,   0,   0 },
-    { "Orange", 255,  80,   0 },
-    { "Yellow", 255, 200,   0 },
-    { "Green",    0, 255,   0 },
-    { "Cyan",     0, 255, 255 },
-    { "Blue",     0,   0, 255 },
-    { "Purple", 140,   0, 255 },
-    { "Pink",   255,   0, 120 },
-};
-
 /* The PIO is chosen at run time because I2S and the wireless chip use PIOs too */
 void led_init(void) {
+    pixel_canvas_reset();   /* mode 1 starts out showing the creeper */
+
     uint offset;
     if (!pio_claim_free_sm_and_add_program_for_gpio_range(&ws2812_program, &led_pio, &led_sm,
                                                            &offset, LED_PIN, 1, true)) {
@@ -207,14 +176,6 @@ static uint32_t led_frames_sent, led_frames_refused;
 
 static bool led_ready(void) {
     return led_dma >= 0 && !dma_channel_is_busy(led_dma) && time_reached(led_next_ok);
-}
-
-bool led_fill(const color_t *color) {
-    if (!led_ready()) return false;
-
-    uint32_t grb = pack_grb(color->r, color->g, color->b);
-    for (int i = 0; i < NUM_LEDS; i++) led_draw[i] = grb;
-    return led_show();
 }
 
 void led_clear(void) {
