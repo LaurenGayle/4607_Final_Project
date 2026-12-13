@@ -11,6 +11,11 @@ tested on the hardware yet**, so run through [Hardware checks](#-hardware-checks
 
 ## 🔲 Open
 
+### 📝 Documentation
+
+- [ ] Update main readme to be a quick entry into understanding the project
+- [ ] Write component readme's to be a informational decription of each component that is
+
 ### 🔌 Hardware checks
 
 The changes below built cleanly but haven't been run on the Pico yet. Check each one once:

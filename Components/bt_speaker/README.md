@@ -1,8 +1,12 @@
-## How the Bluetooth Stack Works
+# Bluetooth Component
+
+## Description
+
+### How the Bluetooth Stack Works
 
 The Pico W acts as a Bluetooth speaker. A phone or laptop (the **source**) pairs with it, streams music to it, and sends the song title. The Pico can also send play/pause and next/previous-track commands back to the source. All of this code is in `Components/bt_speaker/bt_speaker.c`, with the audio decoding in `Components/audio/audio.c`.
 
-### Layers
+#### Layers
 
 Bluetooth is built in layers. Each layer uses the one below it:
 
@@ -23,7 +27,7 @@ Bluetooth is built in layers. Each layer uses the one below it:
 - The project links `pico_cyw43_arch_poll`. In this mode BTstack never runs in the background: it only does work when the main loop calls `cyw43_arch_poll()`. All Bluetooth callbacks therefore run from the main loop, so shared state needs no locks.
 - `Components/config/btstack_config.h` sets BTstack's limits: buffer sizes, one A2DP connection, two AVRCP connections, and the unused features (RFCOMM, HFP, HID) set to zero.
 
-### Acronyms
+#### Acronyms
 
 | Acronym | Stands for | What it does here |
 |---|---|---|
@@ -48,7 +52,7 @@ Bluetooth is built in layers. Each layer uses the one below it:
 | **I2S** | Inter-IC Sound | The serial bus that sends the decoded audio from the Pico to the MAX98357A amplifiers. |
 | **CYW43** | Infineon (formerly Cypress) CYW43439 | The Wi-Fi and Bluetooth chip on the Pico W. It also controls the onboard LED. |
 
-### What happens when a phone connects
+#### What happens when a phone connects
 
 1. **Startup.** `main()` calls `cyw43_arch_init()`, then `bluetooth_init()`. The Pico becomes visible as "Pico Speaker" followed by its address.
 2. **Pairing.** The phone pairs. `hci_packet_handler` accepts automatically: "Just Works" for SSP, or PIN `0000` for legacy pairing.
@@ -60,7 +64,7 @@ Bluetooth is built in layers. Each layer uses the one below it:
 8. **Song changes.** The phone sends "track changed". The Pico asks for the now-playing info, and the title goes to `set_song_title()` for the LCD.
 9. **Disconnect.** Audio stops, the title is cleared, the LED turns off and the Pico waits for a new device.
 
-### Important functions
+#### Important Functions
 
 **Public functions** (declared in `bt_speaker.h`, called from `Demo_Scripts.c`):
 

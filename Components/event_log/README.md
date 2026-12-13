@@ -1,0 +1,3 @@
+# Event Log Component
+
+## Description
