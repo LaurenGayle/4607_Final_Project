@@ -9,6 +9,8 @@
  *   GET  /, /index.html   the control page (frontend/index.html, compiled in)
  *   GET  /status          {"mode","volume","volume_max","bt_connected","playing","title","version","uptime_ms"}
  *   POST /mode            next LED matrix mode (like the Mode button); replies like /status
+ *   POST /volume          body "up", "down" or a number 0..VOLUME_MAX; replies like /status
+ *   POST /playpause       play/pause the connected phone (AVRCP); 409 if none; replies like /status
  *   GET  /pixels          {"mode","version","pixels":"RRGGBB..."}  all pixels, row by row
  *   POST /pixels/set      body "IIRRGGBB..." (II = pixel index, 2 hex digits; at most
  *                         PIXELS_PER_REQUEST groups), switches to mode 1.
@@ -34,6 +36,7 @@
 #error "components_webserver needs lwIP: link a pico_cyw43_arch_lwip_* library in the app's CMakeLists.txt"
 #endif
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +56,15 @@
 #define POLL_INTERVAL       4      /* tcp_poll units of 500 ms: every 2 s */
 #define IDLE_TIMEOUT_POLLS  2      /* abort after 2 polls (~4 s) with no progress */
 #define PIXELS_PER_REQUEST  64     /* must match BATCH in frontend/index.html */
+
+/* The page's JavaScript constants, copied out of index.html by components.cmake.
+ * If one of these fails, change the page or the firmware so they agree again. */
+static_assert(INDEX_HTML_BATCH == PIXELS_PER_REQUEST,
+              "BATCH in frontend/index.html must equal PIXELS_PER_REQUEST in webserver.c");
+static_assert(INDEX_HTML_GRID_SIZE == LED_WIDTH && INDEX_HTML_GRID_SIZE == LED_HEIGHT,
+              "N in frontend/index.html must equal LED_WIDTH and LED_HEIGHT (config.h)");
+static_assert(INDEX_HTML_NUM_MODES == NUM_MODES,
+              "NUM_MODES in frontend/index.html must equal NUM_MODES (config.h)");
 
 /* ====================================================================== */
 /* Connections                                                            */
@@ -325,9 +337,11 @@ static err_t send_status(conn_t *c) {
     snprintf(body, sizeof body,
              "{\"mode\":%d,\"volume\":%d,\"volume_max\":%d,\"bt_connected\":%s,"
              "\"playing\":%s,\"title\":\"%s\",\"version\":%lu,\"uptime_ms\":%lu}",
-             app_state_target_mode(), volume, VOLUME_MAX,
+             /* target_*: include requests the main loop hasn't applied yet, so the
+              * reply to a button press already shows its effect */
+             app_state_target_mode(), app_state_target_volume(), VOLUME_MAX,
              bt_connected ? "true" : "false",
-             (bt_connected && source_playing) ? "true" : "false",
+             app_state_target_playing() ? "true" : "false",
              title_json, (unsigned long)pixel_canvas_version,
              (unsigned long)to_ms_since_boot(get_absolute_time()));
     return send_json(c, "200 OK", body);
@@ -366,7 +380,8 @@ static err_t route(conn_t *c, const char *method, const char *path,
 
     /* ---- Actions: POST, from our own page only ---- */
     bool action = strcmp(path, "/mode") == 0 || strcmp(path, "/pixels/set") == 0 ||
-                  strcmp(path, "/pixels/reset") == 0;
+                  strcmp(path, "/pixels/reset") == 0 || strcmp(path, "/volume") == 0 ||
+                  strcmp(path, "/playpause") == 0;
     if (!action) return send_json(c, "404 Not Found", "{\"error\":\"not found\"}");
     if (!post) return send_method_not_allowed(c, "POST");
     if (!same_origin(c->req, head_end)) {
@@ -377,6 +392,31 @@ static err_t route(conn_t *c, const char *method, const char *path,
         /* The main loop applies it on its next pass; the reply already shows
          * the new mode (app_state_target_mode includes the pending request) */
         app_state_request_next_mode();
+        return send_status(c);
+    }
+    if (strcmp(path, "/volume") == 0) {
+        /* Body: "up", "down", or a number VOLUME_MIN..VOLUME_MAX (clamped).
+         * Applied by the main loop like the Vol+ / Vol- buttons (also shown on the LCD). */
+        if (strcmp(body, "up") == 0) {
+            app_state_request_volume_step(+1);
+        } else if (strcmp(body, "down") == 0) {
+            app_state_request_volume_step(-1);
+        } else {
+            char *end;
+            long v = strtol(body, &end, 10);
+            if (end == body || *end != '\0') {
+                return send_json(c, "400 Bad Request",
+                                 "{\"error\":\"body must be up, down or a number\"}");
+            }
+            app_state_request_volume((int)(v < -1000 ? -1000 : v > 1000 ? 1000 : v));
+        }
+        return send_status(c);
+    }
+    if (strcmp(path, "/playpause") == 0) {
+        if (!bt_connected) {
+            return send_json(c, "409 Conflict", "{\"error\":\"no Bluetooth device connected\"}");
+        }
+        app_state_request_play_pause();             /* the main loop sends it over AVRCP */
         return send_status(c);
     }
     if (strcmp(path, "/pixels/set") == 0) {

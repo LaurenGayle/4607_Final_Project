@@ -123,9 +123,26 @@ set(WEB_INDEX_HTML ${COMPONENTS_DIR}/webserver/frontend/index.html)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${WEB_INDEX_HTML})
 file(READ ${WEB_INDEX_HTML} index_html_hex HEX)
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," index_html_bytes "${index_html_hex}")
+
+# The page's JavaScript has constants that must match the firmware (grid size,
+# pixels per /pixels/set request, number of modes). Copy them into the header so
+# webserver.c can static_assert them: a mismatch then fails the build instead of
+# silently breaking the page. -1 means the constant wasn't found (also fails).
+file(READ ${WEB_INDEX_HTML} index_html_text)
+foreach(js_const N BATCH NUM_MODES)
+    if (index_html_text MATCHES "[^A-Za-z0-9_]${js_const} *= *([0-9]+)")
+        set(PAGE_${js_const} ${CMAKE_MATCH_1})
+    else()
+        set(PAGE_${js_const} -1)
+    endif()
+endforeach()
+
 file(WRITE ${CMAKE_BINARY_DIR}/generated/index_html.h.tmp
         "// Generated from webserver/frontend/index.html - do not edit\n"
         "#pragma once\n"
+        "#define INDEX_HTML_GRID_SIZE ${PAGE_N}         /* const N in the page */\n"
+        "#define INDEX_HTML_BATCH ${PAGE_BATCH}         /* const BATCH in the page */\n"
+        "#define INDEX_HTML_NUM_MODES ${PAGE_NUM_MODES} /* const NUM_MODES in the page */\n"
         "static const char index_html[] = {${index_html_bytes}};\n")
 configure_file(${CMAKE_BINARY_DIR}/generated/index_html.h.tmp
         ${CMAKE_BINARY_DIR}/generated/index_html.h COPYONLY)

@@ -37,9 +37,10 @@ project(Bluetooth_Test C CXX ASM)
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
-# Add executable. Default name is the project name, version 0.1
+# Shared components (Components/<name>/, see Components/components.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../components.cmake)
 
-add_executable(Bluetooth_Test Bluetooth_Test.c )
+add_executable(Bluetooth_Test Bluetooth_Test.c)
 
 pico_set_program_name(Bluetooth_Test "Bluetooth_Test")
 pico_set_program_version(Bluetooth_Test "0.1")
@@ -48,27 +49,15 @@ pico_set_program_version(Bluetooth_Test "0.1")
 pico_enable_stdio_uart(Bluetooth_Test 0)
 pico_enable_stdio_usb(Bluetooth_Test 1)
 
-# Add the standard library to the build
+# The shared Bluetooth + audio components (they bring in BTstack, the SBC decoder,
+# I2S and the shared btstack_config.h from Components/config/)
 target_link_libraries(Bluetooth_Test
         pico_stdlib
-        pico_audio_i2s
-        pico_cyw43_arch_poll
-        pico_btstack_cyw43
-        pico_btstack_classic
-        pico_btstack_sbc_decoder)
-
-# Bluetooth only - no Wi-Fi / lwIP networking stack
-target_compile_definitions(Bluetooth_Test PRIVATE CYW43_LWIP=0)
-
-# Add the standard include files to the build
-target_include_directories(Bluetooth_Test PRIVATE
-        ${CMAKE_CURRENT_LIST_DIR}
-)
-
-# Add any user requested libraries
-target_link_libraries(Bluetooth_Test 
-        
-        )
+        components_bt_speaker
+        components_audio
+        components_event_log
+        # Wireless chip variant: Bluetooth only, so no lwIP (sets CYW43_LWIP=0)
+        pico_cyw43_arch_none)
 
 pico_add_extra_outputs(Bluetooth_Test)
 

@@ -90,6 +90,7 @@ static void webserver_core1(void) {
 
     /* Done: core 1 is free for other work from here (see TODO.md) */
     while (true) {
+        printf("IP: %s\n", wifi_ip);
         sleep_ms(1000);
     }
 }
@@ -155,7 +156,7 @@ int main(void) {
             printf("[BTN] Mode %d\n", next);
         } else if (mode_evt == BUTTON_LONG) {
             printf("[BTN] Mode long press: play/pause\n");
-            bluetooth_toggle_play_pause();
+            app_state_request_play_pause();               /* applied below */
         }
 
         /* Apply a mode change asked for by the button or the web page. This is the
@@ -193,14 +194,20 @@ int main(void) {
             printf("[BTN] Vol- long press: previous song\n");
             bluetooth_previous_track();
         }
-        bool up = up_evt == BUTTON_SHORT;
-        bool down = down_evt == BUTTON_SHORT;
-        if (up || down) {
-            if (up && volume < VOLUME_MAX) volume++;
-            if (down && volume > VOLUME_MIN) volume--;
+        if (up_evt == BUTTON_SHORT) app_state_request_volume_step(+1);
+        if (down_evt == BUTTON_SHORT) app_state_request_volume_step(-1);
+
+        /* Apply volume and play/pause asked for by the buttons or the web page.
+         * This is the only place `volume` is written. */
+        int requested_volume = app_state_take_volume_request();
+        if (requested_volume >= 0) {
+            volume = requested_volume;
             display_show_volume();
-            next_display = get_absolute_time();     /* show it right away */
-            printf("[BTN] Volume %d\n", volume);
+            next_display = get_absolute_time();     /* show it on the LCD right away */
+            printf("[VOL] Volume %d\n", volume);
+        }
+        if (app_state_take_play_pause_request()) {
+            bluetooth_toggle_play_pause();          /* takes the BTstack lock itself */
         }
 
         /* LCD (only writes when the text actually changes) */

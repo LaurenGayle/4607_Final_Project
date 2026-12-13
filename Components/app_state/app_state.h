@@ -52,6 +52,38 @@ int app_state_target_mode(void);
 /* Main loop only: returns the requested mode and clears the request, or 0 if none. */
 int app_state_take_mode_request(void);
 
+/* ---- Volume requests (safe from any context) ----
+ * Same idea as the mode: the buttons and the web page ask, the main loop applies
+ * the request, so `volume` has exactly one writer. A newer request replaces an
+ * older one that hasn't been applied yet. */
+
+/* Asks for volume v (clamped to VOLUME_MIN..VOLUME_MAX). Returns the clamped value. */
+int app_state_request_volume(int v);
+
+/* Asks for the volume delta steps away from the current one (or from the one
+ * already requested), clamped. Returns the resulting volume. */
+int app_state_request_volume_step(int delta);
+
+/* The volume in effect or about to be (a pending request wins). For status replies. */
+int app_state_target_volume(void);
+
+/* Main loop only: returns the requested volume and clears the request, or -1 if none. */
+int app_state_take_volume_request(void);
+
+/* ---- Play / pause requests (safe from any context) ----
+ * The BTstack call needs the async-context lock, which the main loop takes,
+ * so requests are applied there. Two requests before the main loop gets to
+ * them cancel out, like pressing play/pause twice. */
+
+void app_state_request_play_pause(void);
+
+/* Whether the source is (or is about to be) playing, counting a pending toggle.
+ * For status replies; false while no device is connected. */
+bool app_state_target_playing(void);
+
+/* Main loop only: true (once) if a play/pause toggle was requested. */
+bool app_state_take_play_pause_request(void);
+
 /* ---- Song title (LCD-safe ASCII, empty if unknown) ---- */
 
 /* Stores a new title (copied, truncated to TITLE_MAX) and records when it changed. */

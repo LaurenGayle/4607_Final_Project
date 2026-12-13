@@ -1,2 +1,6 @@
 # Wi-Fi credentials: each person keeps their own copy (template: Components/config/wifi_secrets.example.h)
 wifi_secrets.h
+
+# macOS folder metadata and zip leftovers
+.DS_Store
+__MACOSX/

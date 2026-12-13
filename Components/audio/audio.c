@@ -1,6 +1,7 @@
 /*
  * Audio path: PCM ring buffer, SBC decoding and I2S output.
  */
+#include <assert.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "pico/audio_i2s.h"
@@ -22,10 +23,19 @@
  * So only the producer writes ring_head and only the consumer writes ring_tail;
  * a reset requested from the BTstack side is carried out by the consumer.
  */
+/* Indexes wrap with & (RING_FRAMES - 1), which only works for a power of 2 */
+static_assert((RING_FRAMES & (RING_FRAMES - 1)) == 0, "RING_FRAMES (config.h) must be a power of 2");
+/* The ring holds at most RING_FRAMES - 1 frames: a prebuffer level at or above
+ * that would never be reached, so playback would never start */
+static_assert(PREBUFFER_FRAMES < RING_FRAMES, "PREBUFFER_FRAMES (config.h) must be below RING_FRAMES");
+static_assert(DRIFT_LOW_FRAMES < DRIFT_HIGH_FRAMES && DRIFT_HIGH_FRAMES < RING_FRAMES,
+              "DRIFT_LOW_FRAMES < DRIFT_HIGH_FRAMES < RING_FRAMES (config.h)");
+
 static uint32_t ring[RING_FRAMES];
 static volatile uint32_t ring_head;      /* write index (producer only) */
 static volatile uint32_t ring_tail;      /* read index  (consumer only) */
 static volatile bool     reset_requested;
+static volatile uint32_t reset_point;    /* ring_head when the reset was requested (producer only) */
 static bool     playing;     /* true once prebuffer level reached */
 
 static uint32_t stat_overflow_frames;
@@ -37,22 +47,33 @@ static inline uint32_t ring_level(void) {
     return (ring_head - ring_tail) & (RING_FRAMES - 1);
 }
 
-/* Called from BTstack callbacks: pump_audio empties the ring on its next run */
+/* Called from BTstack callbacks (the producer's context): pump_audio drops
+ * everything written before this moment on its next run. Remembering where
+ * "now" is (ring_head) means frames the decoder pushes before pump_audio gets
+ * there belong to the new stream and are kept, not thrown away with the old. */
 static void ring_reset(void) {
+    reset_point = ring_head;         /* written before the flag: the consumer reads it after */
     reset_requested = true;
 }
 
-/* Consumer side: drop everything buffered. Interrupts are off so the
- * producer can't push halfway through. */
+/* Consumer side: drop the old stream's frames, up to reset_point. Interrupts
+ * are off so the producer can't push or request another reset halfway through. */
 static void ring_apply_reset(void) {
     uint32_t irq = save_and_disable_interrupts();
-    ring_tail = ring_head;
+    uint32_t level      = (ring_head - ring_tail) & (RING_FRAMES - 1);
+    uint32_t to_restart = (reset_point - ring_tail) & (RING_FRAMES - 1);
+    /* Normally reset_point lies between tail and head: skip to it. If pump_audio
+     * was mid-loop when the reset was requested it may already have read past it
+     * (into the new stream); then leave the tail, rather than replay those frames. */
+    if (to_restart <= level) ring_tail = reset_point;
     reset_requested = false;
     restore_interrupts(irq);
-    playing = false;
+    playing = false;                 /* prebuffer the new stream again */
 }
 
 static inline void ring_push(int16_t left, int16_t right) {
+    /* Full is measured from the real ring_tail even while a reset is pending:
+     * never overwrite frames the consumer hasn't read, it may be reading them now */
     if (ring_level() == RING_FRAMES - 1) {   /* full: drop newest */
         stat_overflow_frames++;
         return;

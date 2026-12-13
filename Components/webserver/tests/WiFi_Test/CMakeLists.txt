@@ -51,6 +51,7 @@ target_link_libraries(WiFi_Test
 # Add the standard include files to the build
 target_include_directories(WiFi_Test PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
+        ${CMAKE_CURRENT_LIST_DIR}/../../../config   # shared lwipopts.h (same as the Demo)
 )
 
 # Add any user requested libraries

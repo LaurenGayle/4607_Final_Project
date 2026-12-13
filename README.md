@@ -6,32 +6,74 @@ The goal of this project is to design and implement a sound-reactive speaker tha
 ## Components
 ![Block Diagram of Project Components](component_layout.png)
 
+## Getting Started
+1. **Wi-Fi credentials.** Copy `Components/config/wifi_secrets.example.h` to `Components/config/wifi_secrets.h` (same folder) and fill in the network the Pico should join (`WIFI_PASSWORD` = `NULL` for an open network). `wifi_secrets.h` is git-ignored, so the password never gets committed; the build stops with instructions if it is missing.
+2. **Build and flash** `Demo_Scripts/` with the Raspberry Pi Pico VS Code extension (Pico SDK 2.3.1 + Pico Extras, board `pico2_w`), then copy `Demo_Scripts.uf2` to the Pico.
+3. **Pair** a phone or laptop with "Pico Speaker XX:XX:..." over Bluetooth and play music.
+4. **Open the web page:** while a device is connected and no song title is showing, line 2 of the LCD shows the Pico's IP address. Open `http://<that address>/` in a browser on the same network.
+
 ## Current Layout
 ### Folder Layout
 ```
 Demo_Scripts/                 the demo that combines every component
 Components/
   components.cmake            turns each component into a CMake library
-  config/                     config.h, btstack_config.h, lwipopts.h (headers only)
+  config/                     headers only: config.h (pins, timings, sizes), btstack_config.h,
+                              lwipopts.h, wifi_secrets.h (git-ignored) + wifi_secrets.example.h
   <component>/                one folder per component, e.g. lcd/
     <component>.h, .c
     tests/                    test projects for this component, e.g. lcd/tests/LCD_Test/
-  webserver/frontend/         the web page (index.html) that controls the speaker
+  webserver/frontend/         the web page (index.html), compiled into the firmware
 ```
 
 ### Test Scripts
-Currently, we are testing the components of the speaker individually. Each test project is in the `tests/` folder of the component it tests:
-- *Speaker_Test* (`Components/audio/tests/`) - Plays tones from each speaker to ensure that they can be controlled by the Pico individually and together. (**Working**)
-- *LCD_Test* (`Components/lcd/tests/`) - Use the buttons to display Mode and Volume on the LCD screen connected to an I2C breakout board. (**Working**)
-- *Bluetooth_Test* (`Components/bt_speaker/tests/`) - connect to the pico via bluetooth and play a audio file from the speakers. (**Working**)
-- *LED_Matrix_Test* (`Components/led_matrix/tests/`) - flash a pattern on the LED matrix (**Working**)
-- *Web_Server_Test* (`Components/webserver/tests/`) - Turn off and on the onboard LED via a python webapp. (**In progress**)
+Each test project is in the `tests/` folder of the component it tests:
+- *Speaker_Test* (`Components/audio/tests/`) - Plays tones from each speaker over I2S, with no Bluetooth, to check that the amps and speakers work individually and together. A standalone hardware bring-up test. (**Working**)
+- *LCD_Test* (`Components/lcd/tests/`) - Use the buttons to display Mode and Volume on the LCD, with I2C diagnostics (bus scan, pin levels, error counts). A standalone hardware bring-up test. (**Working**)
+- *Bluetooth_Test* (`Components/bt_speaker/tests/`) - Pair a phone or laptop and play audio (e.g. `channel_test.wav`) through the speakers; prints the song title. Uses the shared `bt_speaker` and `audio` components, Bluetooth only (no Wi-Fi). (**Working**)
+- *LED_Matrix_Test* (`Components/led_matrix/tests/`) - Flash a pattern on the LED matrix. (**Working**)
 - *LED_Matrix_Modes_Test* (`Components/led_matrix/tests/`) - Mode button cycles the LED matrix modes (pixel art, rainbow, fourier). Fourier mode shows the audio spectrum of a generated test signal, which also checks the matrix orientation. (**Working**)
+- *WiFi_Test* (`Components/webserver/tests/`) - Joins an open network and prints the IP address and MAC (for networks that register devices by MAC). (**Working**)
+- *Web_Server_Test* (`Components/webserver/tests/`) - **Archived**: the first web server experiment (onboard LED on/off). Replaced by the Demo's web server; kept for reference.
 
-### Demo Script (In Progress)
-- Currently combines all components except the web app
-    - AVRCP is in place: the song title shows on the LCD, and the buttons send play/pause and next/previous track to the phone or laptop.
-    - The web app still needs to be merged in once `Web_Server_Test` is finished.
+### Demo Script
+`Demo_Scripts/` combines every component:
+- **Bluetooth speaker:** A2DP audio over I2S to the two speakers; AVRCP for the song title and for play/pause and next/previous track.
+- **LCD:** line 1 shows the mode; line 2 shows the scrolling song title, the volume for a few seconds after it changes, or the Pico's IP address.
+- **Buttons:** Mode (short press = next mode, long press = play/pause), Vol+ / Vol- (short press = volume, long press = next / previous track).
+- **LED matrix modes:** 1 = pixel art (drawn from the web page), 2 = animated rainbow, 3 = audio spectrum analyzer.
+- **Web page:** served by the Pico. It shows the song title, play state and volume; has play/pause, volume and mode buttons; and has a 16x16 canvas for drawing on the matrix, kept in sync between everyone who has the page open.
+
+### How It Runs (cores and interrupts)
+The Demo links `pico_cyw43_arch_lwip_threadsafe_background`, so the Bluetooth (BTstack) and Wi-Fi (lwIP) stacks run in a low-priority interrupt on core 0 rather than being polled.
+
+| Where | What runs there |
+|---|---|
+| Core 0, main loop | Feeds audio to I2S (never sleeps), reads the buttons, applies mode / volume / play-pause requests, draws the LED matrix, updates the LCD, prints logged messages |
+| Core 0, low-priority IRQ | BTstack (Bluetooth events, SBC decoding into the audio ring buffer, song title) and lwIP (the web server's callbacks) |
+| Core 1 | Joins Wi-Fi and starts the web server, then idles |
+
+Rules that keep this safe (details at the top of `app_state.h`):
+- **One writer:** `mode` and `volume` are only changed by the main loop. The buttons and the web page post a *request*, and the main loop applies it.
+- **One lock for shared data:** the song title, the pixel canvas and pending requests are only read or written through `app_state` functions that hold a lock while copying.
+- **No `printf` in interrupts:** interrupt code calls `event_log()`, which stores the message; the main loop prints it.
+- **BTstack / lwIP calls from outside their interrupt** take the CYW43 async-context lock (`bt_speaker.c`, `wifi.c` and `webserver_start()` do this).
+
+### Web Page and Routes
+Open `http://<pico-ip>/`. Every action is `POST`, and a `POST` from another website is refused (`403`).
+
+| Route | What it does |
+|---|---|
+| `GET /` | The control page (`Components/webserver/frontend/index.html`, compiled into the firmware) |
+| `GET /status` | JSON: mode, volume, volume_max, bt_connected, playing, title, canvas version, uptime |
+| `POST /mode` | Next LED matrix mode (like the Mode button) |
+| `POST /volume` | Body `up`, `down` or a number 0-10 |
+| `POST /playpause` | Play / pause the connected phone (`409` if none is connected) |
+| `GET /pixels` | The pixel-art canvas as hex RGB, row by row |
+| `POST /pixels/set` | Body `IIRRGGBB...` (pixel index + color, up to 64 pixels); switches to mode 1 |
+| `POST /pixels/reset` | Puts the default creeper face back; switches to mode 1 |
+
+The page's grid size, pixels per request and number of modes are checked against the firmware at build time, so changing one side without the other fails the build.
 
 #### Components (`Components/`)
 Each component has a `.h` file (the functions other files can call) and a `.c` file (the implementation). Each component has its own folder, `Components/<component>/`, and every project uses it from there. Do not copy them into a project folder. Test projects for a component go in its `tests/` subfolder.
@@ -49,20 +91,26 @@ A test project inside `Components/<component>/tests/<Test>/` is three folders be
 
 Linking a component also brings in its `.c` file, the include path of its folder, the SDK libraries it needs and the other components it uses (e.g. `components_audio` brings `components_app_state` and `components_spectrum`). A component can only include the headers of the components it links. New components need a folder and an entry in `components.cmake`.
 
+**Wireless chip:** `components_bt_speaker`, `components_wifi` and `components_webserver` leave the choice of CYW43 library to the project. Link exactly one: `pico_cyw43_arch_lwip_threadsafe_background` for Bluetooth + Wi-Fi (the Demo), or `pico_cyw43_arch_none` for Bluetooth only (Bluetooth_Test).
+
 `Demo_Scripts.c` only sets everything up and runs the main loop.
 
 | File | Purpose |
 |---|---|
-| `Demo_Scripts.c` | `main()`: initializes each component, then loops forever polling Bluetooth, feeding audio, reading buttons and refreshing the LCD |
+| `Demo_Scripts.c` | `main()`: initializes each component, starts core 1, then loops forever feeding audio, reading buttons, applying requests and refreshing the LEDs and LCD |
 | `config/config.h` | All pin numbers, timings and buffer sizes in one place (header only) |
-| `app_state.h/.c` | State shared between components: mode, volume, Bluetooth connection status, song title |
+| `app_state.h/.c` | State shared between components and contexts (mode, volume, Bluetooth status, song title, pixel canvas), the lock that protects it, and the mode / volume / play-pause requests |
 | `audio.h/.c` | PCM ring buffer, SBC decoding and I2S output to the MAX98357A amps, including volume scaling |
-| `bt_speaker.h/.c` | Bluetooth A2DP sink (receives audio) and AVRCP controller (reads the song title), plus pairing |
-| `lcd.h/.c` | Everything for the 16x2 LCD: the driver for the PCF8574 I2C backpack, what each line shows (mode, volume, song title with scrolling), and converting the UTF-8 song title from AVRCP to plain ASCII the LCD can show |
-| `buttons.h/.c` | Debounced Vol+, Vol- and Mode buttons |
-| `led_matrix.h/.c` | 16x16 WS2812 LED matrix driven by PIO + DMA: solid fills and per-pixel drawing |
+| `bt_speaker.h/.c` | Bluetooth A2DP sink (receives audio) and AVRCP controller (song title, play/pause, next/previous), plus pairing |
+| `lcd.h/.c` | Everything for the 16x2 LCD: the driver for the PCF8574 I2C backpack, what each line shows (mode, volume, song title with scrolling, IP address), and converting the UTF-8 song title from AVRCP to plain ASCII the LCD can show |
+| `buttons.h/.c` | Debounced Vol+, Vol- and Mode buttons with short / long press |
+| `led_matrix.h/.c` | 16x16 WS2812 LED matrix driven by PIO + DMA: per-pixel drawing, the pixel-art and rainbow modes |
 | `spectrum.h/.c` | Audio spectrum visualizer: FFT of the audio going to the speakers -> 16 bars on the LED matrix (Mode 3) |
+| `wifi.h/.c` | Joins the Wi-Fi network without blocking (credentials from `config/wifi_secrets.h`) |
+| `webserver.h/.c` | The web server: serves the page and the routes above |
+| `event_log.h/.c` | `printf` that is safe to call from interrupts; the main loop prints the messages |
 | `config/btstack_config.h` | BTstack (Bluetooth library) settings |
+| `config/lwipopts.h` | lwIP (TCP/IP library) settings |
 
 Data flow for audio: `bt_speaker` receives packets -> `audio` decodes SBC into a ring buffer -> `audio` sends the buffer over I2S to the speakers.
 
@@ -75,9 +123,9 @@ The Pico SDK only builds files listed in CMake: new `.c` files in `Components/<c
 - This will be the adapted from the demo script, cleaned and organized for the final product.
 
 ## Known Limitations
-- **Anyone on the same Wi-Fi network can control the speaker.** The web page has no password: anyone who can reach the Pico's IP address can change the LED mode and draw on the matrix. Requests from *other websites* are refused (actions must be `POST`, and a `POST` whose `Origin` doesn't match the Pico is rejected with `403`), but a person on the network can still use the page or send requests directly. The connection is plain HTTP, so it is not encrypted either.
+- **Anyone on the same Wi-Fi network can control the speaker.** The web page has no password: anyone who can reach the Pico's IP address can change the LED mode, volume and play/pause, and draw on the matrix. Requests from *other websites* are refused (actions must be `POST`, and a `POST` whose `Origin` doesn't match the Pico is rejected with `403`), but a person on the network can still use the page or send requests directly. The connection is plain HTTP, so it is not encrypted either.
 - **Anyone nearby can pair over Bluetooth while the speaker is discoverable.** Pairing uses "Just Works" (no confirmation) or the fixed PIN `0000`, because the speaker has no screen or keypad to confirm a code. The speaker stops being discoverable once a device is connected and becomes discoverable again when it disconnects.
 - **Limited simultaneous web connections.** lwIP holds a few TCP connections at once (`MEMP_NUM_TCP_PCB`, 5 by default). Connections that stay idle are dropped after about 4 seconds so they can't use up the slots, but a flood of active requests can still make the page slow to load.
 
 ## AI use Statement
-- AI tools were used to
+- AI tools were used to act as a code reviwer, creating a TODO.md file with identified issues for us to fix. It was also used to generate things like the webpage the pico hosts, as to make it neatly formatted and not pure html.

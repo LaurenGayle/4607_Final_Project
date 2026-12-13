@@ -6,7 +6,8 @@
  *
  * Wiring (matches the project wiring diagram):
  *   LCD1602 I2C backpack: SDA -> GP4, SCL -> GP5, VCC -> 5V rail, GND -> GND
- *   Buttons (to GND, internal pull-ups): Vol+ -> GP13, Vol- -> GP14, Mode -> GP15
+ *   Buttons (to GND, internal pull-ups): Vol+ -> GP13, Mode -> GP14, Vol- -> GP15
+ *   (same as Components/config/config.h)
  */
 
 #include <stdio.h>

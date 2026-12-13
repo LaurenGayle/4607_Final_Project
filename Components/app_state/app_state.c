@@ -17,6 +17,8 @@ volatile uint32_t pixel_canvas_version;
 /* Everything below is only touched while holding `lock` */
 static critical_section_t lock;
 static int  mode_request;                     /* 0 = none, else 1..NUM_MODES */
+static int  volume_request = -1;              /* -1 = none, else VOLUME_MIN..VOLUME_MAX */
+static bool play_pause_request;               /* a toggle is waiting */
 static char song_title[TITLE_MAX + 1];
 static absolute_time_t title_changed_at;
 static uint8_t pixel_canvas[LED_HEIGHT][LED_WIDTH][3];
@@ -60,6 +62,69 @@ int app_state_take_mode_request(void) {
     mode_request = 0;
     critical_section_exit(&lock);
     return m;
+}
+
+/* ---- Volume requests ---- */
+
+static int clamp_volume(int v) {
+    if (v < VOLUME_MIN) return VOLUME_MIN;
+    if (v > VOLUME_MAX) return VOLUME_MAX;
+    return v;
+}
+
+int app_state_request_volume(int v) {
+    v = clamp_volume(v);
+    critical_section_enter_blocking(&lock);
+    volume_request = v;
+    critical_section_exit(&lock);
+    return v;
+}
+
+int app_state_request_volume_step(int delta) {
+    critical_section_enter_blocking(&lock);
+    int base = volume_request >= 0 ? volume_request : volume;
+    int v = clamp_volume(base + delta);
+    volume_request = v;
+    critical_section_exit(&lock);
+    return v;
+}
+
+int app_state_target_volume(void) {
+    critical_section_enter_blocking(&lock);
+    int v = volume_request >= 0 ? volume_request : volume;
+    critical_section_exit(&lock);
+    return v;
+}
+
+int app_state_take_volume_request(void) {
+    critical_section_enter_blocking(&lock);
+    int v = volume_request;
+    volume_request = -1;
+    critical_section_exit(&lock);
+    return v;
+}
+
+/* ---- Play / pause requests ---- */
+
+void app_state_request_play_pause(void) {
+    critical_section_enter_blocking(&lock);
+    play_pause_request = !play_pause_request;     /* a second toggle cancels the first */
+    critical_section_exit(&lock);
+}
+
+bool app_state_target_playing(void) {
+    critical_section_enter_blocking(&lock);
+    bool playing = bt_connected && (source_playing != play_pause_request);
+    critical_section_exit(&lock);
+    return playing;
+}
+
+bool app_state_take_play_pause_request(void) {
+    critical_section_enter_blocking(&lock);
+    bool requested = play_pause_request;
+    play_pause_request = false;
+    critical_section_exit(&lock);
+    return requested;
 }
 
 /* ---- Song title ---- */

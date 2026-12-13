@@ -71,6 +71,10 @@
   .vol { display: flex; gap: 3px; flex: 1; min-width: 120px; max-width: 260px; }
   .vol div { flex: 1; height: 10px; border-radius: 2px; background: #262a35; }
   .vol div.on { background: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button:disabled:hover { background: #262a35; }
+  button.round { width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 1.1rem; line-height: 1; }
+  #playBtn { min-width: 96px; }
 </style>
 </head>
 <body>
@@ -82,10 +86,14 @@
     <div id="title" class="none">...</div>
     <span id="playState" class="badge">...</span>
   </div>
-  <div class="row" style="margin-top:10px">
-    <span class="muted">Volume</span>
-    <div class="vol" id="volBar"></div>
-    <span id="volText" class="muted"></span>
+  <div class="row" style="margin-top:12px;justify-content:space-between">
+    <button id="playBtn" onclick="sendAction('/playpause')" disabled>&#9654; Play</button>
+    <div class="row" style="flex:1;justify-content:flex-end;flex-wrap:nowrap">
+      <button class="round" onclick="sendAction('/volume', 'down')" aria-label="Volume down">&minus;</button>
+      <div class="vol" id="volBar"></div>
+      <button class="round" onclick="sendAction('/volume', 'up')" aria-label="Volume up">+</button>
+      <span id="volText" class="muted" style="min-width:3.2em"></span>
+    </div>
   </div>
 </div>
 
@@ -129,7 +137,9 @@
 
 <script>
 // This page is served by the Pico, so requests go back to the same address.
-const N = 16, BATCH = 64;   // BATCH must match PIXELS_PER_REQUEST in webserver.c
+// N, BATCH and NUM_MODES (below) are checked against the firmware at build time
+// (components.cmake copies them out; webserver.c static_asserts them).
+const N = 16, BATCH = 64;   // N = LED_WIDTH/HEIGHT, BATCH = PIXELS_PER_REQUEST in webserver.c
 const PALETTE = ['#ff0000','#ff5000','#ffc800','#00ff00','#00ffff','#0000ff',
                  '#8c00ff','#ff0078','#ffffff','#000000'];
 const grid = document.getElementById('grid');
@@ -292,9 +302,11 @@ function showMode(m) {
 function showNowPlaying(d) {
   const title = document.getElementById('title');
   const state = document.getElementById('playState');
+  const play = document.getElementById('playBtn');
   if (!d) {                                   // Pico unreachable
     title.textContent = 'Pico offline'; title.className = 'none';
     state.textContent = 'Offline'; state.className = 'badge';
+    play.disabled = true;
     showVolume(0, 0);
     return;
   }
@@ -307,7 +319,23 @@ function showNowPlaying(d) {
     state.textContent = d.playing ? 'Playing' : 'Paused';
     state.className = 'badge ' + (d.playing ? 'playing' : 'paused');
   }
+  // Play/pause needs a connected phone; the label says what a click will do
+  play.disabled = !d.bt_connected;
+  play.textContent = d.bt_connected && d.playing ? '❚❚ Pause' : '▶ Play';
   showVolume(d.volume, d.volume_max);
+}
+
+// Volume and play/pause: the reply is the new status (it already includes the
+// change), so the panel updates at once. If the Pico refuses (e.g. the phone
+// just disconnected) or can't be reached, show its real state instead.
+async function sendAction(path, body) {
+  try {
+    const d = await postJson(path, body);
+    showMode(d.mode);
+    showNowPlaying(d);
+  } catch (e) {
+    getStatus('/status');
+  }
 }
 
 function showVolume(v, max) {

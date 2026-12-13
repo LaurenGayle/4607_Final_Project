@@ -1,6 +1,7 @@
 /*
  * LED matrix (WS2812, driven by PIO + DMA).
  */
+#include <assert.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "hardware/pio.h"
@@ -10,6 +11,12 @@
 #include "led_matrix.h"
 #include "app_state.h"
 #include "spectrum.h"
+
+/* App modes (config.h, 1..NUM_MODES) map onto led_mode as (led_mode)(mode - 1),
+ * see set_led_mode() callers. Keep the two lists in step. */
+static_assert(NUM_MODES == NUM_LED_MODES, "NUM_MODES (config.h) must equal NUM_LED_MODES (led_matrix.h)");
+static_assert(MODE_SPECTRUM - 1 == fourier, "MODE_SPECTRUM (config.h) must be the mode number of led_mode fourier");
+static_assert(NUM_LEDS == LED_WIDTH * LED_HEIGHT, "NUM_LEDS must equal LED_WIDTH * LED_HEIGHT");
 
 #define RAINBOW_PERIOD_MS 3000   /* time for the rainbow to scroll one full cycle */
 

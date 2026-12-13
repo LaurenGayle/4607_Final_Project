@@ -1,3 +1,12 @@
+/*
+ * ARCHIVED - kept for reference only, no longer maintained.
+ *
+ * The first web server experiment: turns the onboard LED on and off from a page.
+ * It is fully replaced by the Demo's web server (Components/webserver/webserver.c,
+ * with the page in Components/webserver/frontend/index.html), which also handles
+ * requests split across TCP segments, idle timeouts, POST-only actions and large
+ * replies. Use WiFi_Test to check the Wi-Fi connection on its own.
+ */
 #include <stdio.h>
 #include <string.h>
 #include "pico/stdlib.h"
