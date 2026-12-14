@@ -90,7 +90,10 @@ static void webserver_core1(void) {
 
     /* Done: core 1 is free for other work from here (see TODO.md) */
     while (true) {
-        printf("IP: %s\n", wifi_ip);
+        uint32_t ip = wifi_ip;
+        printf("IP: %u.%u.%u.%u\n",
+               (unsigned)(ip & 0xFF), (unsigned)((ip >> 8) & 0xFF),
+               (unsigned)((ip >> 16) & 0xFF), (unsigned)((ip >> 24) & 0xFF));
         sleep_ms(1000);
     }
 }
