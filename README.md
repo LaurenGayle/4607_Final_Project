@@ -30,7 +30,7 @@ Components/
 Each test project is in the `tests/` folder of the component it tests:
 - *Speaker_Test* (`Components/audio/tests/`) - Plays tones from each speaker over I2S, with no Bluetooth, to check that the amps and speakers work individually and together. A standalone hardware bring-up test. (**Working**)
 - *LCD_Test* (`Components/lcd/tests/`) - Use the buttons to display Mode and Volume on the LCD, with I2C diagnostics (bus scan, pin levels, error counts). A standalone hardware bring-up test. (**Working**)
-- *Bluetooth_Test* (`Components/bt_speaker/tests/`) - Pair a phone or laptop and play audio (e.g. `channel_test.wav`) through the speakers; prints the song title. Uses the shared `bt_speaker` and `audio` components, Bluetooth only (no Wi-Fi). (**Working**)
+- *Bluetooth_Test* (`Components/bluetooth/tests/`) - Pair a phone or laptop and play audio (e.g. `channel_test.wav`) through the speakers; prints the song title. Uses the shared `bluetooth` and `audio` components, Bluetooth only (no Wi-Fi). (**Working**)
 - *LED_Matrix_Test* (`Components/led_matrix/tests/`) - Flash a pattern on the LED matrix. (**Working**)
 - *LED_Matrix_Modes_Test* (`Components/led_matrix/tests/`) - Mode button cycles the LED matrix modes (pixel art, rainbow, fourier). Fourier mode shows the audio spectrum of a generated test signal, which also checks the matrix orientation. (**Working**)
 - *WiFi_Test* (`Components/webserver/tests/`) - Joins an open network and prints the IP address and MAC (for networks that register devices by MAC). (**Working**)
@@ -57,7 +57,7 @@ Rules that keep this safe (details at the top of `app_state.h`):
 - **One writer:** `mode` and `volume` are only changed by the main loop. The buttons and the web page post a *request*, and the main loop applies it.
 - **One lock for shared data:** the song title, the pixel canvas and pending requests are only read or written through `app_state` functions that hold a lock while copying.
 - **No `printf` in interrupts:** interrupt code calls `event_log()`, which stores the message; the main loop prints it.
-- **BTstack / lwIP calls from outside their interrupt** take the CYW43 async-context lock (`bt_speaker.c`, `wifi.c` and `webserver_start()` do this).
+- **BTstack / lwIP calls from outside their interrupt** take the CYW43 async-context lock (`bluetooth.c`, `wifi.c` and `webserver_start()` do this).
 
 ### Web Page and Routes
 Open `http://<pico-ip>/`. Every action is `POST`, and a `POST` from another website is refused (`403`).
@@ -91,7 +91,7 @@ A test project inside `Components/<component>/tests/<Test>/` is three folders be
 
 Linking a component also brings in its `.c` file, the include path of its folder, the SDK libraries it needs and the other components it uses (e.g. `components_audio` brings `components_app_state` and `components_spectrum`). A component can only include the headers of the components it links. New components need a folder and an entry in `components.cmake`.
 
-**Wireless chip:** `components_bt_speaker`, `components_wifi` and `components_webserver` leave the choice of CYW43 library to the project. Link exactly one: `pico_cyw43_arch_lwip_threadsafe_background` for Bluetooth + Wi-Fi (the Demo), or `pico_cyw43_arch_none` for Bluetooth only (Bluetooth_Test).
+**Wireless chip:** `components_bluetooth`, `components_wifi` and `components_webserver` leave the choice of CYW43 library to the project. Link exactly one: `pico_cyw43_arch_lwip_threadsafe_background` for Bluetooth + Wi-Fi (the Demo), or `pico_cyw43_arch_none` for Bluetooth only (Bluetooth_Test).
 
 `Demo_Scripts.c` only sets everything up and runs the main loop.
 
@@ -101,7 +101,7 @@ Linking a component also brings in its `.c` file, the include path of its folder
 | `config/config.h` | All pin numbers, timings and buffer sizes in one place (header only) |
 | `app_state.h/.c` | State shared between components and contexts (mode, volume, Bluetooth status, song title, pixel canvas), the lock that protects it, and the mode / volume / play-pause requests |
 | `audio.h/.c` | PCM ring buffer, SBC decoding and I2S output to the MAX98357A amps, including volume scaling |
-| `bt_speaker.h/.c` | Bluetooth A2DP sink (receives audio) and AVRCP controller (song title, play/pause, next/previous), plus pairing |
+| `bt_bluetooth.h, bluetooth.c` | Bluetooth A2DP sink (receives audio) and AVRCP controller (song title, play/pause, next/previous), plus pairing |
 | `lcd.h/.c` | Everything for the 16x2 LCD: the driver for the PCF8574 I2C backpack, what each line shows (mode, volume, song title with scrolling, IP address), and converting the UTF-8 song title from AVRCP to plain ASCII the LCD can show |
 | `buttons.h/.c` | Debounced Vol+, Vol- and Mode buttons with short / long press |
 | `led_matrix.h/.c` | 16x16 WS2812 LED matrix driven by PIO + DMA: per-pixel drawing, the pixel-art and rainbow modes |
@@ -112,7 +112,7 @@ Linking a component also brings in its `.c` file, the include path of its folder
 | `config/btstack_config.h` | BTstack (Bluetooth library) settings |
 | `config/lwipopts.h` | lwIP (TCP/IP library) settings |
 
-Data flow for audio: `bt_speaker` receives packets -> `audio` decodes SBC into a ring buffer -> `audio` sends the buffer over I2S to the speakers.
+Data flow for audio: `bluetooth` receives packets -> `audio` decodes SBC into a ring buffer -> `audio` sends the buffer over I2S to the speakers.
 
 Data flow for the visualizer: `audio` passes every sample it sends to the speakers to `spectrum` -> every 33 ms `spectrum` runs a 1024-point FFT on the newest samples, groups the bins into 16 log-spaced bands (50 Hz - 16 kHz, bass on the left) and draws them as bars (green -> yellow -> red, white peak dots). The scale adjusts to the song's loudness. Tuning values (`SPECTRUM_*`) and the matrix wiring (`LED_SERPENTINE`, `LED_FLIP_X`, ...) are in `config.h`.
 
@@ -128,4 +128,4 @@ The Pico SDK only builds files listed in CMake: new `.c` files in `Components/<c
 - **Limited simultaneous web connections.** lwIP holds a few TCP connections at once (`MEMP_NUM_TCP_PCB`, 5 by default). Connections that stay idle are dropped after about 4 seconds so they can't use up the slots, but a flood of active requests can still make the page slow to load.
 
 ## AI use Statement
-- AI tools were used to act as a code reviwer, creating a TODO.md file with identified issues for us to fix. It was also used to generate things like the webpage the pico hosts, as to make it neatly formatted and not pure html.
+- AI tools were used to act as a code reviwer, creating a TODO.md file with identified issues for us to fix, adding comments for code readability, and overall suggesting improvements to make our project follow a more industry standard embedded system design. It was also used to generate things like the webpage the pico hosts, as to make it neatly formatted and not pure html.

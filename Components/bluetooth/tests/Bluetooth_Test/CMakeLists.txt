@@ -53,7 +53,7 @@ pico_enable_stdio_usb(Bluetooth_Test 1)
 # I2S and the shared btstack_config.h from Components/config/)
 target_link_libraries(Bluetooth_Test
         pico_stdlib
-        components_bt_speaker
+        components_bluetooth
         components_audio
         components_event_log
         # Wireless chip variant: Bluetooth only, so no lwIP (sets CYW43_LWIP=0)

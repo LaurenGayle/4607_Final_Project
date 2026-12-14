@@ -39,7 +39,7 @@
  *   config.h          pins, timings, sizes (header only)
  *   app_state.h/.c    state shared between components (mode, volume, song title)
  *   audio.h/.c        PCM ring buffer, SBC decoding, I2S output
- *   bt_speaker.h/.c   A2DP sink + AVRCP controller
+ *   bt_bluetooth.h/bluetooth.c  A2DP sink + AVRCP controller
  *   lcd.h/.c          LCD driver, what text goes on it, UTF-8 -> ASCII song title
  *   buttons.h/.c      debounced buttons
  *   led_matrix.h/.c   WS2812 matrix via PIO + DMA
@@ -60,7 +60,7 @@
 #include "config.h"
 #include "app_state.h"
 #include "audio.h"
-#include "bt_speaker.h"
+#include "bt_bluetooth.h"
 #include "lcd.h"
 #include "buttons.h"
 #include "led_matrix.h"

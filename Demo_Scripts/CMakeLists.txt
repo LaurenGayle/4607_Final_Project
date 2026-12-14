@@ -57,7 +57,7 @@ pico_enable_stdio_usb(Demo_Scripts 1)
 target_link_libraries(Demo_Scripts
         pico_stdlib
         pico_multicore
-        components_bt_speaker
+        components_bluetooth
         components_audio
         components_lcd
         components_buttons

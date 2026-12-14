@@ -11,7 +11,7 @@
 #include "audio.h"
 #include "lcd.h"
 #include "event_log.h"
-#include "bt_speaker.h"
+#include "bt_bluetooth.h"
 
 /*
  * SBC capabilities we advertise. Only 44.1 kHz is offered so the I2S clock

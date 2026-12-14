@@ -11,11 +11,6 @@ tested on the hardware yet**, so run through [Hardware checks](#-hardware-checks
 
 ## 🔲 Open
 
-### 📝 Documentation
-
-- [ ] Update main readme to be a quick entry into understanding the project
-- [ ] Write component readme's to be a informational decription of each component that is
-
 ### 🔌 Hardware checks
 
 The changes below built cleanly but haven't been run on the Pico yet. Check each one once:
@@ -73,8 +68,6 @@ The changes below built cleanly but haven't been run on the Pico yet. Check each
    `queue_t`.
 4. **Measure before and after step 3.** Record worst-case loop time, underruns and `I2S starved` while streaming
    music and using the web page. These numbers are good evidence for the final report.
-5. **Add a `README.md` to each component folder.** It should cover: what it does, its public functions, **which core
-   or interrupt it runs in**, what shared state it reads or writes, and the hardware it claims (pins, PIO, DMA).
 6. **Web page extras:** next/previous track buttons (same pattern as `/playpause`); optionally save the pixel-art
    canvas to flash so it survives a reboot.
 7. **Clean up toward industry standard.**

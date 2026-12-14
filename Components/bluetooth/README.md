@@ -4,7 +4,7 @@
 
 ### How the Bluetooth Stack Works
 
-The Pico W acts as a Bluetooth speaker. A phone or laptop (the **source**) pairs with it, streams music to it, and sends the song title. The Pico can also send play/pause and next/previous-track commands back to the source. All of this code is in `Components/bt_speaker/bt_speaker.c`, with the audio decoding in `Components/audio/audio.c`.
+The Pico W acts as a Bluetooth speaker. A phone or laptop (the **source**) pairs with it, streams music to it, and sends the song title. The Pico can also send play/pause and next/previous-track commands back to the source. All of this code is in `Components/bluetooth/bluetooth.c`, with the audio decoding in `Components/audio/audio.c`.
 
 #### Layers
 
@@ -66,7 +66,7 @@ Bluetooth is built in layers. Each layer uses the one below it:
 
 #### Important Functions
 
-**Public functions** (declared in `bt_speaker.h`, called from `Demo_Scripts.c`):
+**Public functions** (declared in `bt_bluetooth.h`, called from `Demo_Scripts.c`):
 
 | Function | What it does |
 |---|---|
@@ -76,7 +76,7 @@ Bluetooth is built in layers. Each layer uses the one below it:
 
 All three control functions do nothing if AVRCP is not connected.
 
-**Event handlers** (inside `bt_speaker.c`; BTstack calls them when something happens):
+**Event handlers** (inside `bluetooth.c`; BTstack calls them when something happens):
 
 | Handler | Reacts to |
 |---|---|

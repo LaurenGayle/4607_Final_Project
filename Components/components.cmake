@@ -20,7 +20,7 @@
 #
 # components_audio needs Pico Extras imported before project() (see Demo_Scripts).
 #
-# Wireless chip (CYW43): components_bt_speaker, components_wifi and components_webserver link only the
+# Wireless chip (CYW43): components_bluetooth, components_wifi and components_webserver link only the
 # base pico_cyw43_arch library. Each APP chooses the variant, which decides whether
 # lwIP is built and how the wireless stacks run, e.g.
 #     Bluetooth + web server:  pico_cyw43_arch_lwip_threadsafe_background  (sets CYW43_LWIP=1)
@@ -89,10 +89,10 @@ target_link_libraries(components_audio INTERFACE
         pico_btstack_classic
         pico_btstack_sbc_decoder)
 
-add_library(components_bt_speaker INTERFACE)
-target_sources(components_bt_speaker INTERFACE ${COMPONENTS_DIR}/bt_speaker/bt_speaker.c)
-target_include_directories(components_bt_speaker INTERFACE ${COMPONENTS_DIR}/bt_speaker)
-target_link_libraries(components_bt_speaker INTERFACE
+add_library(components_bluetooth INTERFACE)
+target_sources(components_bluetooth INTERFACE ${COMPONENTS_DIR}/bluetooth/bluetooth.c)
+target_include_directories(components_bluetooth INTERFACE ${COMPONENTS_DIR}/bluetooth)
+target_link_libraries(components_bluetooth INTERFACE
         components_audio
         components_lcd
         components_event_log

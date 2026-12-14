@@ -6,7 +6,7 @@
  * repository root): the LEFT channel should come out of Spk L only and the RIGHT
  * channel out of Spk R only. The song title (AVRCP) is printed when it changes.
  *
- * Uses the same shared components as the Demo (bt_speaker, audio), so this tests
+ * Uses the same shared components as the Demo (bluetooth, audio), so this tests
  * the real Bluetooth / audio code, just without the LCD, LEDs and Wi-Fi.
  * Bluetooth only: links pico_cyw43_arch_none, so lwIP isn't built.
  *
@@ -23,7 +23,7 @@
 #include "config.h"
 #include "app_state.h"
 #include "audio.h"
-#include "bt_speaker.h"
+#include "bt_bluetooth.h"
 #include "event_log.h"
 
 int main(void) {
