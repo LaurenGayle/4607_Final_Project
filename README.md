@@ -4,7 +4,8 @@
 The goal of this project is to design and implement a sound-reactive speaker that connects to a laptop over bluetooth to play audio files, changing the behavior of an LCD matrix based on the audio file played. As a popular kind of product on the market right now, we believe that it would be very beneficial to our learning to see how this speaker works at a low level, along with learning about communication protocols, audio analysis, multiprocessing, and the manipulation of inputs and outputs to control a device.
 
 ## Components
-![Block Diagram of Project Components](component_layout.png)
+![Block Diagram of Project Components](wiring.png)
+- All components share a ground as well.
 
 ## Getting Started
 1. **Wi-Fi credentials.** Copy `Components/config/wifi_secrets.example.h` to `Components/config/wifi_secrets.h` (same folder) and fill in the network the Pico should join (`WIFI_PASSWORD` = `NULL` for an open network). `wifi_secrets.h` is git-ignored, so the password never gets committed; the build stops with instructions if it is missing.
