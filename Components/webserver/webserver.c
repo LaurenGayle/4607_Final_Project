@@ -74,7 +74,7 @@ typedef enum { CONN_FREE, CONN_READING, CONN_SENDING } conn_state_t;
 
 typedef struct {
     conn_state_t     state;
-    struct tcp_pcb  *pcb;
+    struct tcp_pcb  *pcb;           /* pcb struct holds info on TCP state */
     uint8_t          idle_polls;   /* polls since the last progress */
     uint16_t         len;          /* bytes of request received */
     char             req[REQ_MAX]; /* request, NUL-terminated */

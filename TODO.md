@@ -37,8 +37,7 @@ The changes below built cleanly but haven't been run on the Pico yet. Check each
       free. Check `led_ready()` first, as `led_mode_rainbow` already does.
 - [ ] **Rainbow runs at only 10 fps.** It only redraws on the static-mode refresh, every `LED_REFRESH_MS` (100 ms).
       Give it its own ~33 ms timer, like the spectrum (`SPECTRUM_FRAME_MS`).
-- [ ] `led_frames_refused` goes up on every loop pass that retries, so it overstates dropped frames. (Mostly fixed
-      by the pixel-art item above.)
+- [ ] `led_frames_refused` goes up on every loop pass that retries, so it overstates dropped frames. (Mostly fixed by the pixel-art item above.)
 
 ### 🟠 Dual-core
 
@@ -56,8 +55,7 @@ The changes below built cleanly but haven't been run on the Pico yet. Check each
         from `pico/util/queue.h`.
       - `mode`, `volume`, `bt_connected`, the title and the pixel canvas. These are already safe to read from
         another core through `app_state` (single-word `volatile` values, the rest behind its lock).
-- [ ] **Optional:** group the `app_state.c` globals into one `app_state_t` struct. The locking is already in place,
-      so this is only tidier.
+- [ ] **Optional:** group the `app_state.c` globals into one `app_state_t` struct. The locking is already in place, so this is only tidier.
 ---
 
 ## 🧭 Next steps

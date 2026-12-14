@@ -118,10 +118,6 @@ Data flow for the visualizer: `audio` passes every sample it sends to the speake
 
 The Pico SDK only builds files listed in CMake: new `.c` files in `Components/<component>/` need an entry in `Components/components.cmake`, and `.c` files inside a project folder must be added to its `add_executable`.
 
-
-### Final Script (TODO)
-- This will be the adapted from the demo script, cleaned and organized for the final product.
-
 ## Known Limitations
 - **Anyone on the same Wi-Fi network can control the speaker.** The web page has no password: anyone who can reach the Pico's IP address can change the LED mode, volume and play/pause, and draw on the matrix. Requests from *other websites* are refused (actions must be `POST`, and a `POST` whose `Origin` doesn't match the Pico is rejected with `403`), but a person on the network can still use the page or send requests directly. The connection is plain HTTP, so it is not encrypted either.
 - **Anyone nearby can pair over Bluetooth while the speaker is discoverable.** Pairing uses "Just Works" (no confirmation) or the fixed PIN `0000`, because the speaker has no screen or keypad to confirm a code. The speaker stops being discoverable once a device is connected and becomes discoverable again when it disconnects.
