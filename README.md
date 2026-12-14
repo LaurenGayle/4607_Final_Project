@@ -5,7 +5,30 @@ The goal of this project is to design and implement a sound-reactive speaker tha
 
 ## Components
 ![Block Diagram of Project Components](wiring.png)
-- All components share a ground as well.
+
+
+<details>
+<summary>Text version of the wiring diagram</summary>
+
+**Power:** A 5V LiPo board with an on/off switch powers the Pico 2 W over a USB cable. The Pico's VBUS (pin 40) and GND (pin 38) feed a shared 5V rail and ground for the amps, the LED matrix, the LCD and the level shifter.
+
+| Pico 2 W pin | Connects to | Notes |
+|---|---|---|
+| GP26 (pin 31) | BCLK on Amp L and Amp R | I2S bit clock, shared by both amps |
+| GP27 (pin 32) | LRC on Amp L and Amp R | I2S left/right clock, shared by both amps |
+| GP28 (pin 34) | DIN on Amp L and Amp R | I2S data, shared by both amps |
+| GP16 (pin 21) | 74AHCT125 input 1A | Level shifter: its output 1Y (5V) drives the 16x16 LED matrix DIN through a 330Ω resistor |
+| GP4 (pin 6) | LCD1602 I2C SDA | |
+| GP5 (pin 7) | LCD1602 I2C SCL | |
+| GP13 (pin 17) | Vol + button | |
+| GP14 (pin 19) | Mode button | |
+| GP15 (pin 20) | Vol − button | |
+| VBUS (pin 40) | 5V rail | |
+| GND (pin 38) | Common ground | |
+
+**Speakers:** Amp L drives Spk L and Amp R drives Spk R, each over two wires.
+
+</details>
 
 ## Getting Started
 1. **Wi-Fi credentials.** Copy `Components/config/wifi_secrets.example.h` to `Components/config/wifi_secrets.h` (same folder) and fill in the network the Pico should join (`WIFI_PASSWORD` = `NULL` for an open network). `wifi_secrets.h` is git-ignored, so the password never gets committed; the build stops with instructions if it is missing.
@@ -124,5 +147,5 @@ The Pico SDK only builds files listed in CMake: new `.c` files in `Components/<c
 - **Anyone nearby can pair over Bluetooth while the speaker is discoverable.** Pairing uses "Just Works" (no confirmation) or the fixed PIN `0000`, because the speaker has no screen or keypad to confirm a code. The speaker stops being discoverable once a device is connected and becomes discoverable again when it disconnects.
 - **Limited simultaneous web connections.** lwIP holds a few TCP connections at once (`MEMP_NUM_TCP_PCB`, 5 by default). Connections that stay idle are dropped after about 4 seconds so they can't use up the slots, but a flood of active requests can still make the page slow to load.
 
-## AI use Statement
-- AI tools were used to act as a code reviwer, creating a TODO.md file with identified issues for us to fix, adding comments for code readability, and overall suggesting improvements to make our project follow a more industry standard embedded system design. It was also used to generate things like the webpage the pico hosts, as to make it neatly formatted and not pure html.
+## AI use statement
+- AI tools were used to act as a code reviwer, creating a TODO.md file with identified issues for us to fix, formatting code to be consistent across theh project, and overall suggesting improvements to make our project follow a more industry standard embedded system design. It was also used to generate things like the webpage the pico hosts, as to make it neatly formatted and not pure html.
