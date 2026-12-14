@@ -15,6 +15,7 @@
 #define LCD_ADDR         0x27      /* 0x3F is also tried automatically */
 #define LCD_REFRESH_MS   50        /* how often the display text is re-checked */
 #define LCD_RETRY_MS     1000      /* wait after an I2C error before trying again */
+#define LCD_I2C_BYTE_TIMEOUT_US 50000 /* per I2C byte (~90 us normally); long enough to ride out interrupts */
 
 // Buttons
 #define BTN_VOL_UP_PIN   13

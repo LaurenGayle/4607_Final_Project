@@ -36,12 +36,21 @@ static uint8_t lcd_addr = LCD_ADDR;
 static char    lcd_shadow[2][17];              /* what is currently on screen */
 static absolute_time_t lcd_retry_at;           /* skip writes until this time after an error */
 static uint32_t lcd_fail_count;
+static bool    lcd_resync_needed;              /* a write failed part-way: the LCD may be out of step */
 
+/*
+ * The timeout is per byte, not per line. The main loop can be interrupted
+ * for several ms in the middle of a line (BTstack, the web server, a flash
+ * write). The I2C hardware simply holds the bus while it waits, so that is
+ * harmless, but a whole-line timeout used to expire and cut the line off
+ * part-way. That left the LCD halfway through a byte in 4-bit mode, and
+ * every later character came out as garbage.
+ */
 static void pcf_write(uint8_t value) {
-    i2c_write_timeout_us(LCD_I2C, lcd_addr, &value, 1, false, 10000);
+    i2c_write_timeout_per_char_us(LCD_I2C, lcd_addr, &value, 1, false, LCD_I2C_BYTE_TIMEOUT_US);
 }
 
-/* Used only during the init sequence, which needs real delays */
+/* Used only by the setup sequence (lcd_configure), which needs real delays */
 static void lcd_write_nibble_slow(uint8_t nibble, uint8_t rs) {
     uint8_t data = (uint8_t)((nibble << 4) | rs | LCD_BACKLIGHT);
     pcf_write(data | LCD_EN);
@@ -67,11 +76,36 @@ static int lcd_append_byte(uint8_t *buf, int n, uint8_t byte, uint8_t rs) {
     return n;
 }
 
+/*
+ * Puts the LCD into 4-bit mode and sets it up, without clearing it.
+ * The 0x3, 0x3, 0x3, 0x2 nibble sequence brings it back into step from any
+ * state, including halfway through a byte after an interrupted write.
+ */
+static void lcd_configure(void) {
+    lcd_write_nibble_slow(0x03, 0);
+    sleep_ms(5);
+    lcd_write_nibble_slow(0x03, 0);
+    sleep_us(150);
+    lcd_write_nibble_slow(0x03, 0);
+    lcd_write_nibble_slow(0x02, 0);
+
+    lcd_command_slow(LCD_CMD_FUNCTION_SET);
+    lcd_command_slow(LCD_CMD_DISPLAY_ON);
+    lcd_command_slow(LCD_CMD_ENTRY_MODE);
+}
+
 void lcd_print_line(int row, const char *text) {
+    if (!time_reached(lcd_retry_at)) return;                 /* recovering from an error */
+
+    if (lcd_resync_needed) {
+        lcd_resync_needed = false;
+        lcd_configure();                                     /* ~6 ms, only after an error */
+        memset(lcd_shadow, 0, sizeof lcd_shadow);            /* screen unknown: redraw both lines */
+    }
+
     char line[17];
     snprintf(line, sizeof line, "%-16.16s", text);
     if (memcmp(line, lcd_shadow[row], 16) == 0) return;      /* nothing to do */
-    if (!time_reached(lcd_retry_at)) return;                 /* recovering from an error */
 
     uint8_t buf[17 * 4];
     int n = lcd_append_byte(buf, 0, LCD_CMD_SET_DDRAM | (row == 0 ? 0x00 : 0x40), 0);
@@ -79,13 +113,15 @@ void lcd_print_line(int row, const char *text) {
         n = lcd_append_byte(buf, n, (uint8_t)line[i], LCD_RS);
     }
 
-    int ret = i2c_write_timeout_us(LCD_I2C, lcd_addr, buf, (size_t)n, false, 20000);
+    int ret = i2c_write_timeout_per_char_us(LCD_I2C, lcd_addr, buf, (size_t)n, false,
+                                            LCD_I2C_BYTE_TIMEOUT_US);
     if (ret == n) {
         memcpy(lcd_shadow[row], line, sizeof line);
     } else {
         if (++lcd_fail_count <= 5) {
             printf("[LCD] I2C write to 0x%02X failed (ret=%d)\n", lcd_addr, ret);
         }
+        lcd_resync_needed = true;    /* part of the line may have reached the LCD */
         lcd_retry_at = make_timeout_time_ms(LCD_RETRY_MS);
     }
 }
@@ -118,18 +154,8 @@ void lcd_init(void) {
     sleep_ms(50);                    /* LCD power-up time */
     lcd_find_address();
 
-    /* Standard HD44780 reset sequence to force 4-bit mode */
-    lcd_write_nibble_slow(0x03, 0);
-    sleep_ms(5);
-    lcd_write_nibble_slow(0x03, 0);
-    sleep_us(150);
-    lcd_write_nibble_slow(0x03, 0);
-    lcd_write_nibble_slow(0x02, 0);
-
-    lcd_command_slow(LCD_CMD_FUNCTION_SET);
-    lcd_command_slow(LCD_CMD_DISPLAY_ON);
+    lcd_configure();
     lcd_command_slow(LCD_CMD_CLEAR);
-    lcd_command_slow(LCD_CMD_ENTRY_MODE);
 
     memset(lcd_shadow, ' ', sizeof lcd_shadow);   /* screen is blank after clear */
     lcd_retry_at = get_absolute_time();

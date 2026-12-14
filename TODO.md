@@ -1,30 +1,33 @@
 # TODO
 
-Code review notes for the Bluetooth speaker / LED matrix project, last updated 2026-12-13.
+Code review notes for the Bluetooth speaker / LED matrix project, last updated 2026-12-14.
 Open work is at the top, grouped by area. Finished items are summarized in [✅ Done](#-done) at the bottom.
 
-Build status: the Demo, `Bluetooth_Test`, `WiFi_Test` and `LED_Matrix_Modes_Test` build. The only known warning is
-`led_matrix.h` declaring `static bool led_ready(void)` (see below). **None of the 2026-12-13 changes have been
-tested on the hardware yet**, so run through [Hardware checks](#-hardware-checks) before relying on them.
+Build status: the Demo, `Bluetooth_Test`, `WiFi_Test` and `LED_Matrix_Modes_Test` build. The only known warning is `led_matrix.h` declaring `static bool led_ready(void)` (see below).
 
 ---
 
 ## 🔲 Open
 
-### 🔌 Hardware checks
+### 🔍 New code-review findings (2026-12-14)
 
-The changes below built cleanly but haven't been run on the Pico yet. Check each one once:
-
-- [ ] Music plays without new underruns or `I2S starved` counts; the loop stats print sensible µs values.
-- [ ] Skipping tracks / pausing and resuming on the phone doesn't click or replay audio (stream-restart fix in `audio.c`).
-- [ ] Mode, Vol+ and Vol− buttons, and a long press for play/pause.
-- [ ] `[A2DP]` / `[AVRCP]` / `[WIFI]` messages still appear on the serial console (now printed from `event_log`).
-- [ ] Wi-Fi connects and the IP shows on the LCD; the Demo keeps running if Wi-Fi fails or `wifi_secrets.h` has
-      the wrong password.
-- [ ] Web page: loads fully (it is now bigger than one send buffer), mode, volume and play/pause buttons, "Now
-      playing" title, pixel painting, and two browsers staying in sync.
-- [ ] Leaving a few browser tabs open doesn't stop the page loading (idle-connection timeout).
-- [ ] The converted `Bluetooth_Test` pairs and plays.
+- [x] **Medium: core 1 repeatedly prints the IP address instead of remaining idle.**
+      [Demo_Scripts.c:78-84](Demo_Scripts.c#L78-L84) has a `printf()` loop on core 1 every second. The README and
+      the TODO architecture describe core 1 as only bringing up Wi-Fi and starting the web server, and serial
+      output should use `event_log()` for component/context diagnostics. Remove this hot loop or replace it with
+      a one-time event-log message; otherwise core 1 competes for stdio unnecessarily and the behavior contradicts
+      the documented core split.
+- [ ] **Medium: the web route parser has no maximum-size check for `strtol()`/`strtoul()` inputs.**
+      `/volume` and the `Content-Length` parsing in [webserver.c](Components/webserver/webserver.c) accept arbitrary
+      numeric text already bounded only by the 2048-byte request buffer. A huge decimal can make `strtol()` /
+      `strtoul()` set `errno == ERANGE`; the implementation also has no `errno` check and then only clamps some
+      volume values. Add an explicit bounded parse helper for both fields, require complete decimal input, and
+      reject negative, over-range, or malformed values with `400`.
+- [ ] **Medium: malformed `Content-Length` can be treated as an unsized request or over-large request inconsistently.**
+      [webserver.c:454-469](Components/webserver/webserver.c#L454-L469) calls `strtoul()` without checking whether
+      parsing consumed the whole header value or whether the value overflowed. Reject missing, duplicate,
+      non-numeric, negative, and overflowed `Content-Length` values before completing a request. Duplicate
+      `Content-Length` headers should be rejected rather than trusting the last parser result.
 
 ### 💡 LED matrix
 
@@ -95,6 +98,11 @@ The changes below built cleanly but haven't been run on the Pico yet. Check each
 - [x] Core 1 and `audio_init()` racing for the PIO / DMA: `audio_init()` runs first, core 1 launches last.
 - [x] Web server no longer overwrites the Bluetooth status LED.
 - [x] Core 1 no longer prints the IP 10 times a second; the IP is shown on the LCD.
+- [x] **Phones had to "Forget device" every time they reconnected:** BTstack saves each pairing key to flash, but
+      the flash write needs core 1 to be pausable, and core 1 never registered itself. The SDK refused the write
+      without any error (asserts are off in Release), so no key was saved and the phone's reconnect was rejected.
+      Core 1 now calls `flash_safe_execute_core_init()` first ([Demo_Scripts.c](Demo_Scripts/Demo_Scripts.c#L75-L79)).
+      Any other code that starts core 1 needs the same call. `Bluetooth_Test` is single-core and was not affected.
 
 ### Concurrency
 
@@ -105,6 +113,8 @@ The changes below built cleanly but haven't been run on the Pico yet. Check each
       loop prints one line per pass.
 - [x] `led_mode_pending` is a local in `main()`, no longer an `extern` in `config.h`.
 - [x] `cyw43_tcpip_link_status()` is called under the lwIP lock (now inside `wifi_poll()`).
+- [x] `wifi_start()` protects CYW43 STA mode and async connection calls with
+      `cyw43_arch_lwip_begin()` / `cyw43_arch_lwip_end()` before the `wifi_poll()` state machine is run.
 
 ### Web server
 
@@ -144,6 +154,26 @@ The changes below built cleanly but haven't been run on the Pico yet. Check each
       bring-up tests. LCD_Test's wiring comment fixed.
 - [x] README rewritten: Getting Started, tests, the Demo, cores / interrupts and locking rules, web routes, CYW43
       library choice, components.
+
+
+### 🔌 Hardware checks
+
+The changes below built cleanly but haven't been run on the Pico yet. Check each one once:
+
+- [x] Music plays without new underruns or `I2S starved` counts; the loop stats print sensible µs values.
+- [x] Skipping tracks / pausing and resuming on the phone doesn't click or replay audio (stream-restart fix in `audio.c`).
+- [x] Mode, Vol+ and Vol− buttons, and a long press for play/pause.
+- [x] `[A2DP]` / `[AVRCP]` / `[WIFI]` messages still appear on the serial console (now printed from `event_log`).
+- [x] Wi-Fi connects and the IP shows on the LCD; the Demo keeps running if Wi-Fi fails or `wifi_secrets.h` has
+      the wrong password.
+- [x] Web page: loads fully (it is now bigger than one send buffer), mode, volume and play/pause buttons, "Now
+      playing" title, pixel painting, and two browsers staying in sync.
+- [x] Leaving a few browser tabs open doesn't stop the page loading (idle-connection timeout).
+- [x] The converted `Bluetooth_Test` pairs and plays.
+- [x] A paired phone reconnects without "Forget device", both after a disconnect and after power-cycling the Pico
+      (pairing-key fix below). Forget the speaker on the phone once after flashing the fix, since its old key
+      was never saved on the Pico.
+
 
 ### Before this review
 

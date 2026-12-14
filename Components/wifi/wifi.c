@@ -17,9 +17,12 @@ static wifi_state_t state = WIFI_IDLE;
 static uint32_t ip_address;
 
 bool wifi_start(const char *ssid, const char *password) {
+    cyw43_arch_lwip_begin();
     cyw43_arch_enable_sta_mode();
     uint32_t auth = password ? CYW43_AUTH_WPA2_AES_PSK : CYW43_AUTH_OPEN;
     int err = cyw43_arch_wifi_connect_async(ssid, password, auth);
+    cyw43_arch_lwip_end();
+
     if (err != 0) {
         state = WIFI_FAILED;
         event_log("[WIFI] Could not start connecting to \"%s\" (%d)\n", ssid, err);

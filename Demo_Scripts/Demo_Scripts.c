@@ -56,6 +56,7 @@
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
 #include "pico/multicore.h"
+#include "pico/flash.h"
 
 #include "config.h"
 #include "app_state.h"
@@ -72,6 +73,11 @@
 /* Core 1: joins Wi-Fi, then starts the web server. The Demo keeps running
  * (Bluetooth, LCD, LEDs) if either fails; the log says why. */
 static void webserver_core1(void) {
+    /* Let core 0 pause this core while it writes flash. BTstack saves each
+     * phone's pairing key to flash; without this the write is refused, the
+     * key is lost, and the phone has to "forget" the speaker to reconnect. */
+    flash_safe_execute_core_init();
+
     wifi_start(WIFI_SSID, WIFI_PASSWORD);           /* CYW43 was initialized by core 0 */
 
     while (wifi_poll() == WIFI_CONNECTING) {
@@ -90,10 +96,9 @@ static void webserver_core1(void) {
 
     /* Done: core 1 is free for other work from here (see TODO.md) */
     while (true) {
-        uint32_t ip = wifi_ip;
-        printf("IP: %u.%u.%u.%u\n",
-               (unsigned)(ip & 0xFF), (unsigned)((ip >> 8) & 0xFF),
-               (unsigned)((ip >> 16) & 0xFF), (unsigned)((ip >> 24) & 0xFF));
+        // printf("Wifi IP: %u.%u.%u.%u\n",
+        //        (unsigned)(wifi_ip & 0xFF), (unsigned)((wifi_ip >> 8) & 0xFF),
+        //        (unsigned)((wifi_ip >> 16) & 0xFF), (unsigned)((wifi_ip >> 24) & 0xFF));
         sleep_ms(1000);
     }
 }
